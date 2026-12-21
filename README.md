@@ -19,7 +19,11 @@
 ├── catalog.json               # 自动生成的资料索引（由 scripts/build_catalog.py 产出）
 ├── shared/
 │   ├── theme.css              # 全站统一的护眼暖纸浅色 & 低眩光深色变量
-│   └── shell.js               # 主题同步（hub_theme）与最近阅读记录（hub_recent）
+│   ├── shell.js               # 主题同步（hub_theme）与最近阅读记录（hub_recent）
+│   ├── notes.js               # 跨设备云端感悟同步引擎（GitHub 私有库 API）
+│   └── widget.js              # 可嵌入任意静态仓库的右侧「感悟」浮窗组件
+├── notes/
+│   └── index.html             # 「我的感悟集」统一汇总管理页
 ├── viewers/
 │   └── md/index.html          # 零依赖轻量 Markdown 阅读器（自动生成 TOC）
 ├── lib/                       # 每个专题一个独立子目录
@@ -29,6 +33,44 @@
 │   └── build_catalog.py       # 扫描 lib/*/meta.json -> 生成 catalog.json
 └── .github/workflows/
     └── pages.yml              # Push 到 main 自动重建索引并部署 GitHub Pages
+```
+
+## 跨设备实时「感悟集」（私有笔记库同步）
+
+- 公开站 `study-hub` 不存储任何个人隐私或密钥；所有感悟均通过 GitHub REST API 实时读写到你自己的私有仓库 **`duanyunlun/study-notes`**（标准 YAML Frontmatter + Markdown，可直接用 Obsidian 打开）。
+- 在新设备首次使用时，点击顶栏「**同步设置**」或感悟卡片中的「**连接私有笔记库**」：
+  1. 前往 GitHub 创建一个 **Fine-grained Personal Access Token**；
+  2. **Repository access** 选择 `Only select repositories` → 仅勾选 `study-notes`；
+  3. **Repository permissions** → `Contents` 设为 `Read and write`，粘贴保存即可。
+- 配置完成后，任意学习页面右侧边缘都会出现可展开的「**感悟**」浮窗，点击即可实时写感悟、打标签、标记「已读 / 重点收藏」（按需拉取云端，不打扰纯阅读）；在 **[我的感悟集](./notes/)** 可按专题、状态、标签与关键词统一管理、导出 Markdown 或一键回跳原文。
+
+### 将感悟入口接入其他静态托管仓库（1 行代码）
+
+在同域名（`https://duanyunlun.github.io/<仓库名>/`）下的任意其他静态网页 `</body>` 前加入以下 1 行脚本，即可自动共享本机私有库 Token 与深浅色主题，并在右侧出现同一套感悟浮窗：
+
+```html
+<script src="https://duanyunlun.github.io/study-hub/shared/widget.js" defer></script>
+```
+
+可选 `data-*` 属性自定义专题名与文档键，或供单页应用在切换视图时动态更新：
+
+```html
+<script
+  src="https://duanyunlun.github.io/study-hub/shared/widget.js"
+  data-topic="world-history-map"
+  data-topic-title="世界历史地图"
+  defer
+></script>
+<script>
+  // 单页应用切换内容时可选调用
+  window.StudyNotesWidget?.setContext({
+    docKey: "world-history-map/roman-empire",
+    title: "罗马帝国时期",
+    topic: "world-history-map",
+    topicTitle: "世界历史地图",
+    url: location.href
+  });
+</script>
 ```
 
 ## 新增一份学习资料（3 步）

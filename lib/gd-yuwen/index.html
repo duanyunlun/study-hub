@@ -43,8 +43,41 @@
     border-bottom: 1px solid var(--border);
   }
 
-  .brand .back-home {
+  .brand-links {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
     margin-bottom: 6px;
+    flex-wrap: wrap;
+  }
+
+  .brand-links-right {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .brand-mini-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 11.5px;
+    color: var(--text-sec);
+    text-decoration: none;
+    background: transparent;
+    border: none;
+    padding: 2px 0;
+    cursor: pointer;
+    font-family: inherit;
+  }
+
+  .brand-mini-link:hover {
+    color: var(--primary);
+  }
+
+  .brand .back-home {
+    margin-bottom: 0;
   }
 
   .brand h1 {
@@ -631,7 +664,13 @@
 
 <aside class="sidebar">
   <div class="brand">
-    <a class="back-home" href="../../">← 返回书架</a>
+    <div class="brand-links">
+      <a class="back-home" href="../../">← 返回书架</a>
+      <span class="brand-links-right">
+        <a class="brand-mini-link" href="../../notes/"><span class="sync-dot" id="notes-sync-dot"></span>感悟集</a>
+        <button type="button" class="brand-mini-link" id="btn-notes-cfg">同步</button>
+      </span>
+    </div>
     <h1>广东省中小学语文课文全集</h1>
     <p>一年级至高三跨版本总库</p>
   </div>
@@ -671,13 +710,14 @@
         <div class="empty-state">正在加载课文索引…</div>
       </section>
       <aside class="pane-notes" id="pane-notes" aria-label="译文与注释说明">
-        <div class="notes-header">注释与说明</div>
+        <div id="pane-notes-content"><div class="notes-header">注释与说明</div></div>
       </aside>
     </main>
   </div>
 </div>
 
 <script src="../../shared/shell.js"></script>
+<script src="../../shared/widget.js" data-topic="gd-yuwen" data-topic-title="语文课文全集"></script>
 <script>
 (function () {
   const ALL_LESSONS = [];
@@ -702,8 +742,11 @@
   const lessonNavEl = document.getElementById("lesson-nav");
   const paneOriginalEl = document.getElementById("pane-original");
   const paneNotesEl = document.getElementById("pane-notes");
+  const paneNotesContentEl = document.getElementById("pane-notes-content");
   const catFiltersEl = document.getElementById("cat-filters");
   const searchInputEl = document.getElementById("search-input");
+  const notesSyncDotEl = document.getElementById("notes-sync-dot");
+  let initialUidParam = new URLSearchParams(location.search).get("uid") || "";
 
   function escapeHtml(str) {
     return String(str || "")
@@ -913,7 +956,8 @@
     const idx = filteredLessons.findIndex((l) => l.uid === selectedUid);
     if (idx === -1) {
       paneOriginalEl.innerHTML = '<div class="empty-state">未找到符合当前筛选条件的课文，请调整关键词或切换年级、体裁。</div>';
-      paneNotesEl.innerHTML = '<div class="notes-header">注释与说明</div><div class="empty-state">选择左侧篇目后查看译文、重点注释与背景说明。</div>';
+      paneNotesContentEl.innerHTML = '<div class="notes-header">注释与说明</div><div class="empty-state">选择左侧篇目后查看译文、重点注释与背景说明。</div>';
+      if (window.StudyNotesWidget) window.StudyNotesWidget.setContext(null);
       return;
     }
 
@@ -940,6 +984,17 @@
         '</button>' +
       '</nav>';
 
+    if (window.StudyNotesWidget) {
+      window.StudyNotesWidget.setContext({
+        docKey: "gd-yuwen/" + lesson.workId,
+        title: "《" + lesson.title + "》",
+        topic: "gd-yuwen",
+        topicTitle: "语文课文全集",
+        author: getLessonAuthor(lesson),
+        url: "./lib/gd-yuwen/index.html?uid=" + encodeURIComponent(lesson.uid)
+      });
+    }
+
     if (!work) {
       const cid = getChunkIdForGrade(lesson.gradeId);
       if (FAILED_CHUNKS.has(cid)) {
@@ -947,11 +1002,11 @@
           headerHtml +
           '<div class="article-empty-text">该年级数据加载失败，请检查网络或服务。<br><button type="button" class="pager-btn" data-retry="' + escapeHtml(cid) + '" style="margin-top:12px">重试加载</button></div>' +
           pagerHtml;
-        paneNotesEl.innerHTML = '<div class="notes-header">注释与说明</div><div class="empty-state">数据加载失败。</div>';
+        paneNotesContentEl.innerHTML = '<div class="notes-header">注释与说明</div><div class="empty-state">数据加载失败。</div>';
         return;
       }
       paneOriginalEl.innerHTML = headerHtml + '<div class="article-empty-text">正在按需加载该年级课文…</div>' + pagerHtml;
-      paneNotesEl.innerHTML = '<div class="notes-header">注释与说明</div><div class="empty-state">正在加载译文与注释…</div>';
+      paneNotesContentEl.innerHTML = '<div class="notes-header">注释与说明</div><div class="empty-state">正在加载译文与注释…</div>';
       loadChunk(cid).then(() => {
         if (selectedUid === lesson.uid) renderReader();
       });
@@ -994,7 +1049,7 @@
         '</section>';
     }
 
-    paneNotesEl.innerHTML = notesHtml;
+    paneNotesContentEl.innerHTML = notesHtml;
     paneOriginalEl.scrollTop = 0;
     paneNotesEl.scrollTop = 0;
   }
@@ -1069,8 +1124,10 @@
   });
 
   document.addEventListener("keydown", (e) => {
-    const tag = (e.target && e.target.tagName) || "";
-    if (tag === "INPUT" || tag === "TEXTAREA") return;
+    const target = e.target;
+    const tag = (target && target.tagName) || "";
+    if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || (target && target.isContentEditable)) return;
+    if (document.querySelector(".snw-drawer.open") || document.getElementById("hub-notes-modal")) return;
     if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
     if (filteredLessons.length === 0) return;
     const curIdx = filteredLessons.findIndex((l) => l.uid === selectedUid);
@@ -1083,6 +1140,19 @@
   });
 
   // Init
+  function updateNotesDot() {
+    if (!notesSyncDotEl || !window.StudyNotesWidget) return;
+    const on = window.StudyNotesWidget.isConfigured();
+    notesSyncDotEl.classList.toggle("on", on);
+    notesSyncDotEl.title = on ? "已连接私有云端笔记库" : "未连接私有云端笔记库";
+  }
+  if (window.StudyNotesWidget) {
+    updateNotesDot();
+    window.StudyNotesWidget.onStatusChange(updateNotesDot);
+    document.getElementById("btn-notes-cfg").addEventListener("click", () => {
+      window.StudyNotesWidget.openConfig();
+    });
+  }
   if (window.HubShell) {
     window.HubShell.bindThemeSwitch("theme-switch");
     window.HubShell.recordRecent({
@@ -1093,12 +1163,19 @@
     });
   }
 
+  // Check deep link ?uid=...
+  const deepUid = initialUidParam;
+  const deepGrade = deepUid
+    ? (deepUid.startsWith("COASTAL_") ? "COASTAL" : deepUid.split("_")[0])
+    : "g1";
+  const initChunk = getChunkIdForGrade(deepGrade || "g1");
+
   Promise.all([
     fetch("./data/index.json").then((r) => {
       if (!r.ok) throw new Error("index HTTP " + r.status);
       return r.json();
     }),
-    loadChunk("g1")
+    loadChunk(initChunk)
   ])
     .then(([idxData]) => {
       workMeta = idxData.meta || Object.create(null);
@@ -1139,8 +1216,20 @@
         });
       });
 
+      if (deepUid) {
+        const hit = ALL_LESSONS.find((l) => l.uid === deepUid) || COASTAL_LESSONS.find((l) => l.uid === deepUid);
+        if (hit) {
+          currentGrade = hit.gradeId;
+          selectedUid = hit.uid;
+        }
+      }
+
       renderSidebar();
       refreshAll();
+      if (selectedUid) {
+        const activeBtn = lessonNavEl.querySelector('.lesson-item[data-uid="' + CSS.escape(selectedUid) + '"]');
+        if (activeBtn) activeBtn.scrollIntoView({ block: "center" });
+      }
     })
     .catch(() => {
       paneOriginalEl.innerHTML = '<div class="article-empty-text">加载 data/index.json 失败，请通过静态 HTTP 服务或 GitHub Pages 访问。</div>';

@@ -36,3 +36,18 @@
 
 - 若专题体积超过 **2 MB**（例如全学段课文库），推荐参考 `lib/gd-yuwen/` 将正文数据按章节/年级拆分为 JSON，首屏秒开且 Git 仓库轻盈。
 - 同一 `github.io` 域名下共享 `localStorage`：主题键统一使用 `hub_theme`，专题自己的阅读进度等请加上专题前缀（如 `gd_yuwen_last`）避免键名冲突。
+
+## 跨仓库复用右侧「感悟」浮窗
+
+在任何其他静态托管仓库页面（例如 `world-history-map`）的 `</body>` 前加入 1 行脚本即可直接接入同一个私有感悟库：
+
+```html
+<script
+  src="https://duanyunlun.github.io/study-hub/shared/widget.js"
+  data-topic="world-history-map"
+  data-topic-title="世界历史地图"
+  defer
+></script>
+```
+
+浮窗自带作用域隔离样式，会自动适配宿主网页的深浅色主题并共享本机已配置的私有仓库 Token。

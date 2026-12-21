@@ -243,6 +243,7 @@
   <a class="back-home" href="../../">← 返回书架</a>
   <div class="doc-title" id="doc-title">Markdown 阅读器</div>
   <div class="topbar-right">
+    <a class="hub-nav-link" href="../../notes/"><span class="sync-dot" id="notes-sync-dot"></span>感悟集</a>
     <div class="theme-switch" id="theme-switch" role="group" aria-label="主题切换">
       <button type="button" class="theme-btn" data-theme="light">浅色</button>
       <button type="button" class="theme-btn" data-theme="dark">深色</button>
@@ -263,6 +264,7 @@
 </div>
 
 <script src="../../shared/shell.js"></script>
+<script src="../../shared/widget.js" data-topic="md" data-topic-title="Markdown 笔记"></script>
 <script>
 (function () {
   function esc(str) {
@@ -419,6 +421,16 @@
     window.HubShell.bindThemeSwitch("theme-switch");
   }
 
+  const notesDotEl = document.getElementById("notes-sync-dot");
+  function updateNotesDot() {
+    if (!notesDotEl || !window.StudyNotesWidget) return;
+    notesDotEl.classList.toggle("on", window.StudyNotesWidget.isConfigured());
+  }
+  if (window.StudyNotesWidget) {
+    updateNotesDot();
+    window.StudyNotesWidget.onStatusChange(updateNotesDot);
+  }
+
   const params = new URLSearchParams(location.search);
   const src = (params.get("src") || "").trim();
   const titleParam = (params.get("title") || "").trim();
@@ -472,6 +484,17 @@
           title: docTitleEl.textContent,
           url: "./viewers/md/" + location.search,
           type: "markdown"
+        });
+      }
+      if (window.StudyNotesWidget) {
+        const docKey = "md/" + (slugParam || relAfterLib.replace(/\.md$/i, ""));
+        window.StudyNotesWidget.setContext({
+          docKey,
+          title: docTitleEl.textContent,
+          topic: "md",
+          topicTitle: "Markdown 笔记",
+          author: "",
+          url: "./viewers/md/" + location.search
         });
       }
     })

@@ -1,0 +1,830 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex, nofollow">
+<title>我的感悟集 · 个人学习资料库</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%232B5E9C'/%3E%3Cpath d='M8 9h7a2 2 0 0 1 2 2v12a2 2 0 0 0-2-2H8V9zm16 0h-7a2 2 0 0 0-2 2v12a2 2 0 0 1 2-2h7V9z' fill='%23F6F3EA'/%3E%3C/svg%3E">
+<script>
+(function () {
+  var saved = null;
+  try { saved = localStorage.getItem("hub_theme") || localStorage.getItem("gd_yuwen_theme"); } catch (e) {}
+  var theme = saved === "dark" || saved === "light"
+    ? saved
+    : (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+  document.documentElement.setAttribute("data-theme", theme);
+})();
+</script>
+<link rel="stylesheet" href="../shared/theme.css">
+<style>
+  body {
+    min-height: 100vh;
+    background: var(--bg);
+    color: var(--text);
+  }
+
+  .topbar {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+  }
+
+  .topbar-inner {
+    max-width: 1120px;
+    margin: 0 auto;
+    padding: 12px 24px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .title-block {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+  }
+
+  .title-block h1 {
+    font-size: 16px;
+    font-weight: 700;
+    color: var(--text);
+  }
+
+  .search-wrap {
+    flex: 1;
+    min-width: 200px;
+    max-width: 340px;
+    margin-left: auto;
+  }
+
+  .search-input {
+    width: 100%;
+    padding: 7px 12px;
+    border: 1px solid var(--border-strong);
+    border-radius: 7px;
+    background: var(--surface-soft);
+    font-family: inherit;
+    font-size: 13px;
+    color: var(--text);
+    outline: none;
+  }
+
+  .search-input:focus {
+    background: var(--surface-card);
+    border-color: var(--primary);
+    box-shadow: 0 0 0 2px var(--primary-bg);
+  }
+
+  .topbar-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .container {
+    max-width: 1120px;
+    margin: 0 auto;
+    padding: 20px 24px 60px;
+  }
+
+  .filter-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 16px;
+  }
+
+  .pill {
+    padding: 4px 11px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--text-sec);
+    font-family: inherit;
+    font-size: 12px;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+
+  .pill:hover {
+    background: var(--surface-hover);
+    color: var(--text);
+  }
+
+  .pill.active {
+    background: var(--pill-active-bg);
+    border-color: var(--pill-active-bg);
+    color: var(--pill-active-fg);
+    font-weight: 500;
+  }
+
+  .pill-sep {
+    width: 1px;
+    height: 15px;
+    background: var(--border-strong);
+  }
+
+  .count-note {
+    margin-left: auto;
+    font-size: 12px;
+    color: var(--text-muted);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .active-tag-bar {
+    display: none;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 14px;
+    font-size: 12.5px;
+    color: var(--text-sec);
+  }
+
+  .active-tag-bar.visible {
+    display: flex;
+  }
+
+  .list {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  .entry {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-left: 3.5px solid var(--primary);
+    border-radius: 10px;
+    padding: 16px 20px;
+    box-shadow: var(--card-shadow);
+  }
+
+  .entry-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 8px;
+  }
+
+  .entry-title-wrap {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .entry-title {
+    font-size: 16px;
+    font-weight: 700;
+    color: var(--text);
+  }
+
+  .entry-author {
+    font-size: 13px;
+    color: var(--text-sec);
+  }
+
+  .badge {
+    display: inline-block;
+    padding: 2px 7px;
+    border-radius: 4px;
+    font-size: 11px;
+    font-weight: 600;
+    background: var(--mod-bg);
+    color: var(--mod-fg);
+  }
+
+  .entry-time {
+    font-size: 12px;
+    color: var(--text-muted);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  .entry-excerpt {
+    font-size: 14px;
+    line-height: 1.78;
+    color: var(--body-text);
+    white-space: pre-wrap;
+    word-break: break-word;
+    margin-bottom: 12px;
+  }
+
+  .entry-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 10px;
+    padding-top: 10px;
+    border-top: 1px dashed var(--item-divider);
+  }
+
+  .tag-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+  }
+
+  .tag-btn {
+    border: 1px solid var(--border);
+    background: var(--surface-soft);
+    color: var(--text-sec);
+    font-family: inherit;
+    font-size: 11px;
+    padding: 2px 7px;
+    border-radius: 4px;
+    cursor: pointer;
+  }
+
+  .tag-btn:hover {
+    border-color: var(--primary);
+    color: var(--primary);
+  }
+
+  .entry-actions {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .orig-link {
+    font-size: 12.5px;
+    color: var(--primary);
+    text-decoration: none;
+    font-weight: 500;
+  }
+
+  .orig-link:hover {
+    text-decoration: underline;
+  }
+
+  .inline-editor {
+    margin-top: 12px;
+    padding-top: 12px;
+    border-top: 1px solid var(--border);
+  }
+
+  .empty-box {
+    padding: 56px 24px;
+    text-align: center;
+    background: var(--surface);
+    border: 1px dashed var(--border-strong);
+    border-radius: 10px;
+    color: var(--text-sec);
+    font-size: 14px;
+    line-height: 1.8;
+  }
+
+  .empty-box p {
+    margin-bottom: 14px;
+  }
+
+  @media (max-width: 760px) {
+    .topbar-inner { padding: 10px 16px; }
+    .search-wrap { order: 3; width: 100%; max-width: none; margin-left: 0; }
+    .container { padding: 16px 16px 44px; }
+  }
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="topbar-inner">
+    <a class="back-home" href="../">← 返回书架</a>
+    <div class="title-block">
+      <h1>我的感悟集</h1>
+      <span class="sync-dot" id="sync-dot" title="云端连接状态"></span>
+    </div>
+    <div class="search-wrap">
+      <input type="search" id="search-input" class="search-input" placeholder="搜索篇名、作者、感悟或标签…">
+    </div>
+    <div class="topbar-actions">
+      <button type="button" class="hub-btn hub-btn-sm" id="btn-embed">接入其他网页</button>
+      <button type="button" class="hub-btn hub-btn-sm" id="btn-refresh">刷新云端</button>
+      <button type="button" class="hub-btn hub-btn-sm" id="btn-export">导出 Markdown</button>
+      <button type="button" class="hub-btn hub-btn-sm" id="btn-cfg">同步设置</button>
+      <div class="theme-switch" id="theme-switch" role="group" aria-label="主题切换">
+        <button type="button" class="theme-btn" data-theme="light">浅色</button>
+        <button type="button" class="theme-btn" data-theme="dark">深色</button>
+      </div>
+    </div>
+  </div>
+</header>
+
+<main class="container">
+  <div class="filter-bar" id="filter-bar"></div>
+  <div class="active-tag-bar" id="active-tag-bar">
+    <span>当前标签筛选：</span>
+    <strong id="active-tag-name"></strong>
+    <button type="button" class="pill" id="clear-tag-btn">清除标签</button>
+  </div>
+  <section class="list" id="notes-list" aria-live="polite"></section>
+</main>
+
+<script src="../shared/shell.js"></script>
+<script src="../shared/notes.js"></script>
+<script>
+(function () {
+  let allEntries = [];
+  let currentTopic = "ALL";
+  let currentStatus = "ALL";
+  let activeTag = "";
+  let keyword = "";
+  let editingKey = "";
+  const fullCache = Object.create(null);
+  const conflictMap = Object.create(null);
+
+  function clearFullCache(keepKey) {
+    Object.keys(fullCache).forEach((k) => {
+      if (k !== keepKey) delete fullCache[k];
+    });
+  }
+
+  const listEl = document.getElementById("notes-list");
+  const filterBarEl = document.getElementById("filter-bar");
+  const activeTagBarEl = document.getElementById("active-tag-bar");
+  const activeTagNameEl = document.getElementById("active-tag-name");
+  const syncDotEl = document.getElementById("sync-dot");
+
+  function esc(str) {
+    return String(str || "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  function resolveFromNotesPage(rawUrl) {
+    const u = String(rawUrl || "").trim();
+    if (!u) return "";
+    if (/^https?:\/\//i.test(u)) return u;
+    if (u.startsWith("./")) return "../" + u.slice(2);
+    return u;
+  }
+
+  function updateDot() {
+    const on = window.HubNotes && window.HubNotes.isConfigured();
+    syncDotEl.classList.toggle("on", Boolean(on));
+    syncDotEl.title = on ? "已连接私有云端笔记库" : "未连接私有云端笔记库";
+  }
+
+  function renderFilters(shownCount) {
+    const topics = [];
+    allEntries.forEach((it) => {
+      const t = it.topicTitle || it.topic || "未分类";
+      if (!topics.includes(t)) topics.push(t);
+    });
+    let html = '<button type="button" class="pill ' + (currentTopic === "ALL" ? "active" : "") + '" data-topic="ALL">全部专题</button>';
+    topics.forEach((t) => {
+      html += '<button type="button" class="pill ' + (currentTopic === t ? "active" : "") + '" data-topic="' + esc(t) + '">' + esc(t) + '</button>';
+    });
+    html += '<span class="pill-sep"></span>';
+    html += '<button type="button" class="pill ' + (currentStatus === "ALL" ? "active" : "") + '" data-status="ALL">全部状态</button>';
+    html += '<button type="button" class="pill ' + (currentStatus === "重点收藏" ? "active" : "") + '" data-status="重点收藏">重点收藏</button>';
+    html += '<button type="button" class="pill ' + (currentStatus === "已读" ? "active" : "") + '" data-status="已读">已读</button>';
+    html += '<span class="count-note">共 ' + shownCount + ' 条</span>';
+    filterBarEl.innerHTML = html;
+
+    activeTagBarEl.classList.toggle("visible", Boolean(activeTag));
+    activeTagNameEl.textContent = activeTag;
+  }
+
+  function render() {
+    updateDot();
+    if (!window.HubNotes || !window.HubNotes.isConfigured()) {
+      filterBarEl.innerHTML = "";
+      activeTagBarEl.classList.remove("visible");
+      listEl.innerHTML =
+        '<div class="empty-box">' +
+          '<p>尚未连接私有 GitHub 笔记库。<br>连接后，你在任何设备上阅读课文或笔记写下的感悟都会在这里实时汇聚。</p>' +
+          '<button type="button" class="hub-btn hub-btn-primary" id="btn-empty-cfg">连接私有笔记库</button>' +
+        '</div>';
+      const btn = document.getElementById("btn-empty-cfg");
+      if (btn) btn.addEventListener("click", () => window.HubNotes.openConfigModal(resetAndLoadCloudIndex));
+      return;
+    }
+
+    const kw = keyword.trim().toLowerCase();
+    const shown = allEntries.filter((it) => {
+      const tName = it.topicTitle || it.topic || "未分类";
+      if (currentTopic !== "ALL" && tName !== currentTopic) return false;
+      if (currentStatus !== "ALL" && it.status !== currentStatus) return false;
+      if (activeTag && !(it.tags || []).includes(activeTag)) return false;
+      if (kw) {
+        const hay = [it.title, it.author, it.excerpt, tName, (it.tags || []).join(" ")].join(" ").toLowerCase();
+        if (!hay.includes(kw)) return false;
+      }
+      return true;
+    });
+
+    renderFilters(shown.length);
+
+    if (!shown.length) {
+      listEl.innerHTML = '<div class="empty-box"><p>' + (allEntries.length ? "没有符合当前筛选条件的感悟。" : "云端感悟集还是空的。去读一篇课文写下第一条感悟吧！") + '</p></div>';
+      return;
+    }
+
+    listEl.innerHTML = shown.map((it) => {
+      const tName = it.topicTitle || it.topic || "未分类";
+      const targetUrl = resolveFromNotesPage(it.url);
+      const isExt = /^https?:\/\//i.test(targetUrl);
+      const statusBadge = it.status === "重点收藏"
+        ? '<span class="status-badge status-badge-star">重点收藏</span>'
+        : (it.status === "已读" ? '<span class="status-badge status-badge-read">已读</span>' : '');
+      const tagsHtml = (it.tags || []).map((t) =>
+        '<button type="button" class="tag-btn" data-tag="' + esc(t) + '">#' + esc(t) + '</button>'
+      ).join("");
+      const isEditing = editingKey === it.docKey;
+      const loaded = fullCache[it.docKey];
+      const curStatus = (loaded && loaded.meta && typeof loaded.meta.status === "string")
+        ? loaded.meta.status
+        : (it.status || "");
+      const conflictHtml = conflictMap[it.docKey]
+        ? (
+          '<div class="journal-alert">' +
+            '<span>另一台设备刚更新了本篇感悟（409 冲突）。</span>' +
+            '<span>' +
+              '<button type="button" class="hub-btn hub-btn-sm" data-act="reload-edit" data-key="' + esc(it.docKey) + '">拉取最新</button> ' +
+              '<button type="button" class="hub-btn hub-btn-primary hub-btn-sm" data-act="force-save-edit" data-key="' + esc(it.docKey) + '">用当前内容覆盖</button>' +
+            '</span>' +
+          '</div>'
+        )
+        : "";
+      const editorHtml = isEditing
+        ? (
+          '<div class="inline-editor" data-editor="' + esc(it.docKey) + '">' +
+            '<textarea class="journal-textarea" data-e-body>' + esc(loaded ? loaded.body : "") + '</textarea>' +
+            '<div class="journal-meta-row">' +
+              '<input class="journal-input" data-e-tags placeholder="标签（空格或逗号分隔）" value="' + esc(loaded && loaded.meta && Array.isArray(loaded.meta.tags) ? loaded.meta.tags.join(" ") : (it.tags || []).join(" ")) + '">' +
+              '<select class="journal-select" data-e-mark>' +
+                '<option value=""' + (!curStatus ? " selected" : "") + '>未标记</option>' +
+                '<option value="已读"' + (curStatus === "已读" ? " selected" : "") + '>已读</option>' +
+                '<option value="重点收藏"' + (curStatus === "重点收藏" ? " selected" : "") + '>重点收藏</option>' +
+              '</select>' +
+            '</div>' +
+            conflictHtml +
+            '<div class="journal-actions">' +
+              '<div class="journal-actions-left"><span class="journal-status' + (conflictMap[it.docKey] ? " warn" : "") + '" data-e-status>' + (conflictMap[it.docKey] ? "云端有更新（冲突）" : "") + '</span></div>' +
+              '<div class="journal-actions-right">' +
+                '<button type="button" class="hub-btn hub-btn-sm" data-act="cancel-edit">取消</button>' +
+                '<button type="button" class="hub-btn hub-btn-primary hub-btn-sm" data-act="save-edit" data-key="' + esc(it.docKey) + '">保存到云端</button>' +
+              '</div>' +
+            '</div>' +
+          '</div>'
+        )
+        : "";
+
+      return (
+        '<article class="entry" data-key="' + esc(it.docKey) + '">' +
+          '<div class="entry-head">' +
+            '<div class="entry-title-wrap">' +
+              '<span class="badge">' + esc(tName) + '</span>' +
+              '<span class="entry-title">' + esc(it.title || it.docKey) + '</span>' +
+              (it.author ? '<span class="entry-author">' + esc(it.author) + '</span>' : '') +
+              statusBadge +
+            '</div>' +
+            '<span class="entry-time">' + esc(it.updatedAt || "") + '</span>' +
+          '</div>' +
+          (isEditing ? '' : '<div class="entry-excerpt">' + esc(it.excerpt || "（仅标记状态，无正文感悟）") + '</div>') +
+          '<div class="entry-foot">' +
+            '<div class="tag-list">' + tagsHtml + '</div>' +
+            '<div class="entry-actions">' +
+              (targetUrl ? '<a class="orig-link" href="' + esc(targetUrl) + '"' + (isExt ? ' target="_blank" rel="noopener"' : '') + '>查看原文 →</a>' : '') +
+              '<button type="button" class="hub-btn hub-btn-sm" data-act="edit" data-key="' + esc(it.docKey) + '">' + (isEditing ? "收起" : "编辑") + '</button>' +
+              '<button type="button" class="hub-btn hub-btn-danger hub-btn-sm" data-act="del" data-key="' + esc(it.docKey) + '">删除</button>' +
+            '</div>' +
+          '</div>' +
+          editorHtml +
+        '</article>'
+      );
+    }).join("");
+  }
+
+  async function loadCloudIndex() {
+    updateDot();
+    if (!window.HubNotes || !window.HubNotes.isConfigured()) {
+      allEntries = [];
+      clearFullCache();
+      render();
+      return;
+    }
+    listEl.innerHTML = '<div class="empty-box"><p>正在实时拉取云端感悟集…</p></div>';
+    try {
+      const idx = await window.HubNotes.fetchIndex();
+      clearFullCache(editingKey || undefined);
+      allEntries = Object.values(idx.notes || {}).sort((a, b) =>
+        String(b.updatedAt || "").localeCompare(String(a.updatedAt || ""))
+      );
+      render();
+    } catch (err) {
+      listEl.innerHTML = '<div class="empty-box"><p>拉取云端失败：' + esc(err.message || "网络错误") + '</p><button type="button" class="hub-btn hub-btn-primary" id="btn-retry-idx">重试</button></div>';
+      const rb = document.getElementById("btn-retry-idx");
+      if (rb) rb.addEventListener("click", loadCloudIndex);
+    }
+  }
+
+  function openEmbedModal() {
+    const old = document.getElementById("hub-embed-modal");
+    if (old) old.remove();
+    const snippet = '<script src="https://duanyunlun.github.io/study-hub/shared/widget.js" defer><\/script>';
+    const extSnippet = '<script\n  src="https://duanyunlun.github.io/study-hub/shared/widget.js"\n  data-topic="world-history-map"\n  data-topic-title="世界历史地图"\n  defer\n><\/script>';
+    const spaSnippet = 'window.StudyNotesWidget?.setContext({\n  docKey: "world-history-map/roman-empire",\n  title: "罗马帝国时期",\n  topic: "world-history-map",\n  topicTitle: "世界历史地图",\n  url: location.href\n});';
+
+    const backdrop = document.createElement("div");
+    backdrop.id = "hub-embed-modal";
+    backdrop.className = "hub-modal-backdrop";
+    backdrop.innerHTML =
+      '<div class="hub-modal" role="dialog" aria-modal="true" aria-label="将感悟入口接入其他网页" style="max-width:560px">' +
+        '<h3>将感悟入口接入其他网页</h3>' +
+        '<p class="hub-modal-sub">在同域名（<code>https://duanyunlun.github.io/&lt;仓库名&gt;/</code>）下的任意静态仓库页面 <code>&lt;/body&gt;</code> 前粘贴以下 <strong>1 行代码</strong>，即可在网页右侧出现可展开的「感悟」抽屉并自动共享本机已配置的私有仓库 Token。</p>' +
+        '<div class="hub-field">' +
+          '<label>最简接入（自动识别页面标题与路径）</label>' +
+          '<pre style="padding:10px 12px;border-radius:7px;background:var(--code-bg);border:1px solid var(--border);overflow-x:auto;font-family:var(--font-mono);font-size:12px;line-height:1.55"><code id="embed-code-1">' + esc(snippet) + '</code></pre>' +
+        '</div>' +
+        '<div class="hub-field">' +
+          '<label>自定义专题名（可选 data-* 属性）</label>' +
+          '<pre style="padding:10px 12px;border-radius:7px;background:var(--code-bg);border:1px solid var(--border);overflow-x:auto;font-family:var(--font-mono);font-size:12px;line-height:1.55"><code>' + esc(extSnippet) + '</code></pre>' +
+        '</div>' +
+        '<div class="hub-field">' +
+          '<label>单页应用切换内容时（可选 JS API）</label>' +
+          '<pre style="padding:10px 12px;border-radius:7px;background:var(--code-bg);border:1px solid var(--border);overflow-x:auto;font-family:var(--font-mono);font-size:12px;line-height:1.55"><code>' + esc(spaSnippet) + '</code></pre>' +
+        '</div>' +
+        '<div class="hub-modal-foot">' +
+          '<span style="font-size:12px;color:var(--text-muted)">所有样式已作用域隔离，不污染宿主网页。</span>' +
+          '<div class="hub-modal-foot-right">' +
+            '<button type="button" class="hub-btn" id="embed-close">关闭</button>' +
+            '<button type="button" class="hub-btn hub-btn-primary" id="embed-copy">复制 1 行代码</button>' +
+          '</div>' +
+        '</div>' +
+      '</div>';
+
+    document.body.appendChild(backdrop);
+    const close = () => {
+      document.removeEventListener("keydown", onEsc);
+      backdrop.remove();
+    };
+    const onEsc = (e) => { if (e.key === "Escape") close(); };
+    document.addEventListener("keydown", onEsc);
+    backdrop.addEventListener("click", (e) => { if (e.target === backdrop) close(); });
+    backdrop.querySelector("#embed-close").addEventListener("click", close);
+    const copyBtn = backdrop.querySelector("#embed-copy");
+    copyBtn.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(snippet);
+        copyBtn.textContent = "已复制 ✓";
+        setTimeout(() => { copyBtn.textContent = "复制 1 行代码"; }, 1400);
+      } catch (_) {
+        const range = document.createRange();
+        range.selectNodeContents(backdrop.querySelector("#embed-code-1"));
+        const sel = window.getSelection();
+        sel.removeAllRanges();
+        sel.addRange(range);
+        copyBtn.textContent = "已选中，请 Ctrl+C";
+      }
+    });
+  }
+
+  async function exportAllMarkdown() {
+    if (!allEntries.length) {
+      alert("当前没有可导出的感悟记录。");
+      return;
+    }
+    const btn = document.getElementById("btn-export");
+    btn.disabled = true;
+    btn.textContent = "导出中…";
+    try {
+      const chunks = ["# 我的学习感悟集", ""];
+      for (const it of allEntries) {
+        const full = fullCache[it.docKey] || await window.HubNotes.fetchNote(it.docKey);
+        if (full) fullCache[it.docKey] = full;
+        chunks.push("## " + (it.title || it.docKey));
+        chunks.push("- 专题：" + (it.topicTitle || it.topic || ""));
+        if (it.author) chunks.push("- 作者：" + it.author);
+        if (it.status) chunks.push("- 状态：" + it.status);
+        if (it.tags && it.tags.length) chunks.push("- 标签：" + it.tags.map((t) => "#" + t).join(" "));
+        if (it.updatedAt) chunks.push("- 更新：" + it.updatedAt);
+        chunks.push("");
+        chunks.push(full ? full.body : (it.excerpt || ""));
+        chunks.push("");
+        chunks.push("---");
+        chunks.push("");
+      }
+      const blob = new Blob([chunks.join("\n")], { type: "text/markdown;charset=utf-8" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = "我的学习感悟集.md";
+      a.click();
+    } catch (err) {
+      alert("导出失败：" + (err.message || "网络错误"));
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "导出 Markdown";
+    }
+  }
+
+  // Events
+  filterBarEl.addEventListener("click", (e) => {
+    const tBtn = e.target.closest("[data-topic]");
+    if (tBtn) {
+      currentTopic = tBtn.getAttribute("data-topic");
+      render();
+      return;
+    }
+    const sBtn = e.target.closest("[data-status]");
+    if (sBtn) {
+      currentStatus = sBtn.getAttribute("data-status");
+      render();
+    }
+  });
+
+  document.getElementById("clear-tag-btn").addEventListener("click", () => {
+    activeTag = "";
+    render();
+  });
+
+  document.getElementById("search-input").addEventListener("input", (e) => {
+    keyword = e.target.value;
+    render();
+  });
+
+  function resetAndLoadCloudIndex() {
+    editingKey = "";
+    Object.keys(conflictMap).forEach((k) => delete conflictMap[k]);
+    clearFullCache();
+    loadCloudIndex();
+  }
+
+  document.getElementById("btn-embed").addEventListener("click", openEmbedModal);
+
+  document.getElementById("btn-refresh").addEventListener("click", resetAndLoadCloudIndex);
+
+  document.getElementById("btn-cfg").addEventListener("click", () => {
+    window.HubNotes.openConfigModal(resetAndLoadCloudIndex);
+  });
+
+  document.getElementById("btn-export").addEventListener("click", exportAllMarkdown);
+
+  listEl.addEventListener("click", async (e) => {
+    const tagBtn = e.target.closest("[data-tag]");
+    if (tagBtn) {
+      const t = tagBtn.getAttribute("data-tag");
+      activeTag = activeTag === t ? "" : t;
+      render();
+      return;
+    }
+    const actBtn = e.target.closest("[data-act]");
+    if (!actBtn) return;
+    const act = actBtn.getAttribute("data-act");
+    const key = actBtn.getAttribute("data-key");
+
+    if (act === "edit") {
+      if (editingKey === key) {
+        delete conflictMap[key];
+        editingKey = "";
+        render();
+        return;
+      }
+      actBtn.disabled = true;
+      actBtn.textContent = "加载中…";
+      try {
+        const note = await window.HubNotes.fetchNote(key);
+        if (note) fullCache[key] = note;
+        else delete fullCache[key];
+        delete conflictMap[key];
+        editingKey = key;
+        render();
+      } catch (err) {
+        alert("加载感悟原文失败：" + (err.message || "网络错误"));
+        actBtn.disabled = false;
+        actBtn.textContent = "编辑";
+      }
+    } else if (act === "cancel-edit") {
+      delete conflictMap[editingKey];
+      editingKey = "";
+      render();
+    } else if (act === "reload-edit") {
+      actBtn.disabled = true;
+      actBtn.textContent = "拉取中…";
+      try {
+        const note = await window.HubNotes.fetchNote(key);
+        if (note) fullCache[key] = note;
+        else delete fullCache[key];
+        delete conflictMap[key];
+        render();
+      } catch (err) {
+        alert("拉取最新失败：" + (err.message || "网络错误"));
+        actBtn.disabled = false;
+        actBtn.textContent = "拉取最新";
+      }
+    } else if (act === "save-edit" || act === "force-save-edit") {
+      const forceOverwrite = act === "force-save-edit";
+      const item = allEntries.find((x) => x.docKey === key);
+      const ed = listEl.querySelector('[data-editor="' + CSS.escape(key) + '"]');
+      if (!item || !ed) return;
+      const body = ed.querySelector("[data-e-body]").value.trim();
+      const tags = ed.querySelector("[data-e-tags]").value;
+      const status = ed.querySelector("[data-e-mark]").value;
+      const statusEl = ed.querySelector("[data-e-status]");
+      const saveBtn = ed.querySelector('[data-act="save-edit"]');
+      actBtn.disabled = true;
+      if (saveBtn) saveBtn.disabled = true;
+      if (statusEl) { statusEl.className = "journal-status"; statusEl.textContent = "正在保存到云端…"; }
+      try {
+        let shaToUse = fullCache[key] ? fullCache[key].sha : undefined;
+        if (forceOverwrite) {
+          const latest = await window.HubNotes.fetchNote(key);
+          shaToUse = latest ? latest.sha : undefined;
+        }
+        const saved = await window.HubNotes.saveNote({
+          docKey: key,
+          title: item.title,
+          topic: item.topic,
+          topicTitle: item.topicTitle,
+          author: item.author,
+          url: item.url,
+          tags,
+          status,
+          body,
+          sha: shaToUse
+        });
+        fullCache[key] = saved;
+        delete conflictMap[key];
+        editingKey = "";
+        await loadCloudIndex();
+      } catch (err) {
+        if (err && err.indexSyncFailed && err.savedSha) {
+          fullCache[key] = {
+            sha: err.savedSha,
+            body,
+            meta: err.savedMeta || { tags: window.HubNotes.parseTags(tags), status }
+          };
+          delete conflictMap[key];
+          const oldAlert = ed.querySelector(".journal-alert");
+          if (oldAlert) oldAlert.remove();
+          if (statusEl) {
+            statusEl.className = "journal-status warn";
+            statusEl.textContent = "正文已保存，但索引同步失败，请再点「保存到云端」重试索引";
+          }
+          if (saveBtn) saveBtn.disabled = false;
+          actBtn.disabled = false;
+        } else if (err && err.status === 409) {
+          fullCache[key] = {
+            sha: fullCache[key] ? fullCache[key].sha : undefined,
+            body,
+            meta: { tags: window.HubNotes.parseTags(tags), status }
+          };
+          conflictMap[key] = true;
+          render();
+        } else {
+          if (statusEl) {
+            statusEl.className = "journal-status err";
+            statusEl.textContent = err.message || "保存失败";
+          }
+          if (saveBtn) saveBtn.disabled = false;
+          actBtn.disabled = false;
+        }
+      }
+    } else if (act === "del") {
+      const item = allEntries.find((x) => x.docKey === key);
+      if (!item) return;
+      if (!confirm("确定从云端私有库删除《" + (item.title || key) + "》的这条感悟吗？")) return;
+      actBtn.disabled = true;
+      try {
+        const note = fullCache[key] || await window.HubNotes.fetchNote(key);
+        if (note && note.sha) {
+          await window.HubNotes.deleteNote(key, note.sha);
+        } else {
+          await window.HubNotes.removeIndexEntry(key);
+        }
+        delete fullCache[key];
+        delete conflictMap[key];
+        if (editingKey === key) editingKey = "";
+        await loadCloudIndex();
+      } catch (err) {
+        alert("删除失败：" + (err.message || "网络错误"));
+        actBtn.disabled = false;
+      }
+    }
+  });
+
+  if (window.HubShell) {
+    window.HubShell.bindThemeSwitch("theme-switch");
+  }
+  if (window.HubNotes) {
+    window.HubNotes.onConfigChange(resetAndLoadCloudIndex);
+  }
+  loadCloudIndex();
+})();
+</script>
+</body>
+</html>
