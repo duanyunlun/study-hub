@@ -1,0 +1,41 @@
+{
+  "generatedAt": "2026-12-21 11:32",
+  "count": 2,
+  "items": [
+    {
+      "slug": "gd-yuwen",
+      "title": "广东省中小学语文课文全集",
+      "category": "人文与语文",
+      "summary": "1997年至今小学一年级至高三跨版本 1,663 篇课文，含作者、全文白话译文、重点译注与背景说明（按年级按需加载）。",
+      "tags": [
+        "语文",
+        "古诗词",
+        "文言文",
+        "K12"
+      ],
+      "type": "app",
+      "url": "./lib/gd-yuwen/index.html",
+      "updated": "2026-12-20",
+      "pinned": true,
+      "order": 1,
+      "stats": "1,663 篇/首"
+    },
+    {
+      "slug": "example-note",
+      "title": "资料库接入速查笔记",
+      "category": "使用指南",
+      "summary": "演示纯 Markdown 笔记如何零 HTML 接入书架，并附三种形态资料的新增步骤。",
+      "tags": [
+        "Markdown",
+        "架构",
+        "指南"
+      ],
+      "type": "markdown",
+      "url": "./viewers/md/?src=../../lib/example-note/content.md&title=%E8%B5%84%E6%96%99%E5%BA%93%E6%8E%A5%E5%85%A5%E9%80%9F%E6%9F%A5%E7%AC%94%E8%AE%B0&slug=example-note",
+      "updated": "2026-12-20",
+      "pinned": false,
+      "order": 10,
+      "stats": ""
+    }
+  ]
+}

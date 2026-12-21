@@ -1,0 +1,163 @@
+/* 统一护眼暖纸浅色（默认）与低眩光深色主题 */
+:root {
+  color-scheme: light;
+  --bg: #EAE6DC;
+  --surface: #F6F3EA;
+  --surface-soft: #EFECE2;
+  --surface-card: #F8F5EE;
+  --surface-hover: #E9E4D8;
+  --group-head-bg: rgba(239, 236, 226, 0.96);
+  --border: #DDD6C8;
+  --border-strong: #C9C0AE;
+  --item-divider: #E6E0D3;
+  --gloss-divider: #E1DACB;
+  --text: #26231F;
+  --body-text: #2B2722;
+  --text-sec: #5A5349;
+  --text-muted: #7C7366;
+  --primary: #2B5E9C;
+  --primary-bg: #E1EAF4;
+  --on-primary: #F8FAFC;
+  --active-title: #1F4A80;
+  --pill-active-bg: #2E2924;
+  --pill-active-fg: #F6F3EA;
+  --lit-bg: #E1EFE5;
+  --lit-fg: #1F6B3B;
+  --mod-bg: #E1EAF4;
+  --mod-fg: #235087;
+  --poe-bg: #F5E8D0;
+  --poe-fg: #9A4E0B;
+  --cla-bg: #DCEEEB;
+  --cla-fg: #12615A;
+  --app-bg: #EAE2F7;
+  --app-fg: #5B28A8;
+  --tr-accent: #B3691E;
+  --tr-bg: #FBF4E4;
+  --tr-border: #E5D4B3;
+  --tr-title: #8E5011;
+  --tr-text: #332A1F;
+  --gloss-accent: #186C64;
+  --gloss-title: #145F58;
+  --gloss-term: #125851;
+  --gloss-text: #2E2A25;
+  --bg-accent: #5C554B;
+  --bg-text: #38332C;
+  --code-bg: #ECE7DB;
+  --card-shadow: 0 1px 2px rgba(45, 35, 20, 0.05);
+  --font-sans: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", sans-serif;
+  --font-serif: "Songti SC", "Noto Serif SC", "SimSun", "STSong", Georgia, serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+}
+
+html[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #13161B;
+  --surface: #1B1F26;
+  --surface-soft: #15191F;
+  --surface-card: #20252E;
+  --surface-hover: #262C37;
+  --group-head-bg: rgba(21, 25, 31, 0.96);
+  --border: #2C3340;
+  --border-strong: #3C4657;
+  --item-divider: #252B36;
+  --gloss-divider: #2E3644;
+  --text: #DCE1E8;
+  --body-text: #D7DCE3;
+  --text-sec: #9DA7B5;
+  --text-muted: #7B8696;
+  --primary: #6BA6FF;
+  --primary-bg: #1F2E44;
+  --on-primary: #0F1722;
+  --active-title: #8CBCFF;
+  --pill-active-bg: #DCE1E8;
+  --pill-active-fg: #15191F;
+  --lit-bg: #1A2E23;
+  --lit-fg: #6FD493;
+  --mod-bg: #1C2B40;
+  --mod-fg: #7CB5FF;
+  --poe-bg: #332718;
+  --poe-fg: #F0B66A;
+  --cla-bg: #172E2C;
+  --cla-fg: #65D0C5;
+  --app-bg: #29203A;
+  --app-fg: #BEA0F5;
+  --tr-accent: #D69645;
+  --tr-bg: #242019;
+  --tr-border: #4A3B24;
+  --tr-title: #E9B066;
+  --tr-text: #DED4C3;
+  --gloss-accent: #45B0A6;
+  --gloss-title: #5CC8BE;
+  --gloss-term: #6DD3C9;
+  --gloss-text: #CDD4DE;
+  --bg-accent: #6E7B8F;
+  --bg-text: #C4CCD7;
+  --code-bg: #232A35;
+  --card-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+}
+
+*, *::before, *::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  font-family: var(--font-sans);
+  background: var(--bg);
+  color: var(--text);
+  line-height: 1.5;
+}
+
+/* 通用极简深浅色分段切换器 */
+.theme-switch {
+  padding: 3px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  display: inline-grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 3px;
+  flex-shrink: 0;
+}
+
+.theme-btn {
+  border: none;
+  background: transparent;
+  color: var(--text-sec);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  padding: 5px 10px;
+  border-radius: 5px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.15s, color 0.15s;
+}
+
+.theme-btn:hover {
+  color: var(--text);
+}
+
+.theme-btn.active {
+  background: var(--surface-card);
+  color: var(--text);
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+}
+
+/* 返回书架低调链接 */
+.back-home {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--text-sec);
+  text-decoration: none;
+  padding: 3px 0;
+  transition: color 0.12s;
+}
+
+.back-home:hover {
+  color: var(--primary);
+}
