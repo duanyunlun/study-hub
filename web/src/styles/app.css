@@ -1262,7 +1262,9 @@ body {
   overflow-y: auto;
   background: var(--surface-card);
   border-right: 1px solid var(--border);
-  padding: 28px 34px 56px;
+  padding: 32px 42px 48px;
+  display: flex;
+  flex-direction: column;
 }
 
 .pane-notes {
@@ -1275,8 +1277,12 @@ body {
 .article-meta {
   display: flex;
   align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
   gap: 8px;
-  margin-bottom: 10px;
+  max-width: 720px;
+  width: 100%;
+  margin: 0 auto 10px;
 }
 
 .meta-grade {
@@ -1291,21 +1297,35 @@ body {
   font-weight: 700;
   line-height: 1.35;
   color: var(--text);
-  margin-bottom: 6px;
+  text-align: center;
+  max-width: 720px;
+  width: 100%;
+  margin: 4px auto 8px;
 }
 
 .article-author {
-  font-size: 14px;
+  font-family: var(--font-serif);
+  font-size: 15px;
+  font-weight: 500;
   color: var(--text-sec);
-  margin-bottom: 20px;
+  text-align: center;
+  max-width: 720px;
+  width: 100%;
+  margin: 0 auto 24px;
+  padding-bottom: 18px;
+  border-bottom: 1px solid var(--border);
 }
 
 .article-body {
+  flex: 1;
   font-family: var(--font-serif);
   font-size: 18px;
   line-height: 1.95;
   color: var(--body-text);
   white-space: pre-wrap;
+  max-width: 700px;
+  width: 100%;
+  margin: 0 auto;
 }
 
 .article-body.is-poetry {
@@ -1321,11 +1341,25 @@ body {
   white-space: normal;
 }
 
+.article-loading-state {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  color: var(--text-muted);
+  padding: 36px 0;
+  text-align: center;
+}
+
 .article-pager {
   display: flex;
   justify-content: space-between;
   gap: 10px;
-  margin-top: 30px;
+  max-width: 700px;
+  width: 100%;
+  margin: 32px auto 0;
   padding-top: 16px;
   border-top: 1px dashed var(--item-divider);
 }

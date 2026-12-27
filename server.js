@@ -3,6 +3,7 @@
 const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
+const zlib = require('node:zlib');
 const { initializeApp, getApps } = require('firebase-admin/app');
 const { getAuth } = require('firebase-admin/auth');
 const firebaseConfig = require('./firebase-applet-config.json');
@@ -298,6 +299,78 @@ function resolveUnderBase(baseDir, rawPathname) {
   return { normalized, relPosix, absPath };
 }
 
+const COMPRESSIBLE_EXTS = new Set([
+  '.html',
+  '.htm',
+  '.css',
+  '.js',
+  '.mjs',
+  '.json',
+  '.md',
+  '.txt',
+  '.svg',
+  '.xml'
+]);
+const MIN_COMPRESS_BYTES = 1024;
+const MAX_CACHEABLE_RAW_BYTES = 4 * 1024 * 1024;
+const MAX_CACHE_ENTRIES = 64;
+const MAX_CACHE_BYTES = 32 * 1024 * 1024;
+
+const compressedCache = new Map();
+let compressedCacheBytes = 0;
+
+function pickEncoding(req, ext, size) {
+  if (!COMPRESSIBLE_EXTS.has(ext) || size < MIN_COMPRESS_BYTES) return '';
+  const ae = String(req.headers['accept-encoding'] || '').toLowerCase();
+  if (/\bbr\b/.test(ae)) return 'br';
+  if (/\bgzip\b/.test(ae)) return 'gzip';
+  return '';
+}
+
+function getCompressedBuffer(cacheKey, absPath, encoding, callback) {
+  const cached = compressedCache.get(cacheKey);
+  if (cached) {
+    // Refresh insertion order for simple LRU behavior
+    compressedCache.delete(cacheKey);
+    compressedCache.set(cacheKey, cached);
+    callback(null, cached);
+    return;
+  }
+
+  fs.readFile(absPath, (readErr, rawBuf) => {
+    if (readErr) {
+      callback(readErr);
+      return;
+    }
+    try {
+      const outBuf =
+        encoding === 'br'
+          ? zlib.brotliCompressSync(rawBuf, {
+              params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 4 }
+            })
+          : zlib.gzipSync(rawBuf, { level: 6 });
+
+      if (rawBuf.length <= MAX_CACHEABLE_RAW_BYTES && outBuf.length <= MAX_CACHE_BYTES) {
+        while (
+          compressedCache.size >= MAX_CACHE_ENTRIES ||
+          compressedCacheBytes + outBuf.length > MAX_CACHE_BYTES
+        ) {
+          const oldestKey = compressedCache.keys().next().value;
+          if (!oldestKey) break;
+          const oldest = compressedCache.get(oldestKey);
+          compressedCache.delete(oldestKey);
+          compressedCacheBytes -= oldest ? oldest.length : 0;
+        }
+        compressedCache.set(cacheKey, outBuf);
+        compressedCacheBytes += outBuf.length;
+      }
+      callback(null, outBuf);
+    } catch (compErr) {
+      callback(compErr);
+    }
+  });
+}
+
 function serveFile(req, res, absPath, options) {
   const opts = options || {};
   fs.stat(absPath, (statErr, stats) => {
@@ -307,17 +380,60 @@ function serveFile(req, res, absPath, options) {
     }
     const ext = path.extname(absPath).toLowerCase();
     const contentType = MIME_TYPES[ext] || 'application/octet-stream';
-    const headers = {
+    const cacheControl = opts.cacheControl || 'private, no-store';
+    const varyHeader = opts.isPublicShell ? 'Accept-Encoding' : 'Cookie, Accept-Encoding';
+    const etag = opts.noEtag ? '' : `W/"${stats.size}-${Math.floor(stats.mtimeMs)}"`;
+
+    if (etag && req.headers['if-none-match'] === etag) {
+      setSecurityHeaders(res);
+      res.writeHead(304, {
+        ETag: etag,
+        'Cache-Control': cacheControl,
+        Vary: varyHeader
+      });
+      res.end();
+      return;
+    }
+
+    const encoding = pickEncoding(req, ext, stats.size);
+    const baseHeaders = {
       'Content-Type': contentType,
-      'Content-Length': stats.size,
-      'Cache-Control': opts.cacheControl || 'private, no-store'
+      'Cache-Control': cacheControl,
+      Vary: varyHeader
     };
-    if (!opts.isPublicShell) {
-      headers.Vary = 'Cookie';
+    if (etag) baseHeaders.ETag = etag;
+
+    if (encoding) {
+      const cacheKey = `${absPath}:${stats.mtimeMs}:${stats.size}:${encoding}`;
+      getCompressedBuffer(cacheKey, absPath, encoding, (compErr, outBuf) => {
+        if (compErr || !outBuf) {
+          // Graceful fallback to uncompressed stream
+          setSecurityHeaders(res);
+          res.writeHead(200, { ...baseHeaders, 'Content-Length': stats.size });
+          if (req.method === 'HEAD') {
+            res.end();
+            return;
+          }
+          fs.createReadStream(absPath).pipe(res);
+          return;
+        }
+        setSecurityHeaders(res);
+        res.writeHead(200, {
+          ...baseHeaders,
+          'Content-Encoding': encoding,
+          'Content-Length': outBuf.length
+        });
+        if (req.method === 'HEAD') {
+          res.end();
+          return;
+        }
+        res.end(outBuf);
+      });
+      return;
     }
 
     setSecurityHeaders(res);
-    res.writeHead(200, headers);
+    res.writeHead(200, { ...baseHeaders, 'Content-Length': stats.size });
 
     if (req.method === 'HEAD') {
       res.end();
@@ -559,7 +675,7 @@ async function handleRequest(req, res) {
   }
 
   if (norm.startsWith('/lib/')) {
-    serveFile(req, res, resolvedRoot.absPath, { cacheControl: 'private, max-age=300' });
+    serveFile(req, res, resolvedRoot.absPath, { cacheControl: 'private, max-age=86400' });
     return;
   }
 

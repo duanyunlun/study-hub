@@ -1,3 +1,4 @@
+import { auth, syncServerSession } from './firebase';
 import type {
   CorpusGroupMeta,
   CorpusIndexSummary,
@@ -21,11 +22,14 @@ interface RawCorpusIndexData {
   coastal?: Array<{ workId: string; title: string }>;
 }
 
+const CORPUS_CACHE_NAME = 'study-hub-corpus-v1';
+
 const corpusIndexCache = new Map<string, CorpusIndexSummary>();
 const corpusIndexInflight = new Map<string, Promise<CorpusIndexSummary>>();
 const corpusWorksBySlug = new Map<string, Record<string, CorpusWork>>();
 const corpusLoadedChunksBySlug = new Map<string, Set<string>>();
 const corpusChunkInflight = new Map<string, Promise<boolean>>();
+const corpusPreloadInflight = new Map<string, Promise<void>>();
 
 const anthologyIndexCache = new Map<string, StaticAnthologyIndex>();
 const anthologyIndexInflight = new Map<string, Promise<StaticAnthologyIndex>>();
@@ -34,6 +38,72 @@ const anthologyBodyCache = new Map<string, string>();
 function normalizeDataBase(pack: KnowledgePack): string {
   const raw = (pack.dataBase || `/lib/${pack.slug}/data`).replace(/\/+$/, '');
   return raw.startsWith('/') ? raw : '/' + raw;
+}
+
+async function openCorpusCache(): Promise<Cache | null> {
+  if (typeof caches === 'undefined') return null;
+  try {
+    return await caches.open(CORPUS_CACHE_NAME);
+  } catch {
+    return null;
+  }
+}
+
+async function fetchWithAuthRetry(url: string): Promise<Response> {
+  let resp = await fetch(url, { credentials: 'same-origin' });
+  if (resp.status === 401 && auth.currentUser) {
+    const synced = await syncServerSession(auth.currentUser, true);
+    if (synced) {
+      resp = await fetch(url, { credentials: 'same-origin' });
+    }
+  }
+  return resp;
+}
+
+async function fetchJsonCached<T>(url: string): Promise<T> {
+  const cache = await openCorpusCache();
+  if (cache) {
+    try {
+      const hit = await cache.match(url);
+      if (hit && hit.ok) {
+        return (await hit.json()) as T;
+      }
+    } catch {
+      // Fall through to network fetch
+    }
+  }
+
+  const resp = await fetchWithAuthRetry(url);
+  if (!resp.ok) throw new Error('HTTP ' + resp.status);
+  if (cache) {
+    void cache.put(url, resp.clone()).catch(() => {
+      // Ignore quota or cache write errors
+    });
+  }
+  return (await resp.json()) as T;
+}
+
+async function fetchTextCached(url: string): Promise<string> {
+  const cache = await openCorpusCache();
+  if (cache) {
+    try {
+      const hit = await cache.match(url);
+      if (hit && hit.ok) {
+        return await hit.text();
+      }
+    } catch {
+      // Fall through to network fetch
+    }
+  }
+
+  const resp = await fetchWithAuthRetry(url);
+  if (!resp.ok) throw new Error('HTTP ' + resp.status);
+  if (cache) {
+    void cache.put(url, resp.clone()).catch(() => {
+      // Ignore quota or cache write errors
+    });
+  }
+  return await resp.text();
 }
 
 export function getCachedCorpusIndex(slug: string): CorpusIndexSummary | null {
@@ -51,11 +121,7 @@ export function loadCorpusIndex(pack: KnowledgePack): Promise<CorpusIndexSummary
   const supplementLabel = pack.corpusConfig?.supplementLabel || '补充史料';
   const supplementGroupName = pack.corpusConfig?.supplementGroupName || '补充篇目';
 
-  const p = fetch(`${base}/index.json`, { credentials: 'same-origin' })
-    .then((r) => {
-      if (!r.ok) throw new Error('HTTP ' + r.status);
-      return r.json() as Promise<RawCorpusIndexData>;
-    })
+  const p = fetchJsonCached<RawCorpusIndexData>(`${base}/index.json`)
     .then((idxData) => {
       const allItems: CorpusItem[] = [];
       const supplementItems: CorpusItem[] = [];
@@ -139,11 +205,9 @@ export function fetchCorpusChunk(pack: KnowledgePack, chunkId: string): Promise<
   if (existing) return existing;
 
   const base = normalizeDataBase(pack);
-  const p = fetch(`${base}/${encodeURIComponent(chunkId)}.json`, { credentials: 'same-origin' })
-    .then((r) => {
-      if (!r.ok) throw new Error('HTTP ' + r.status);
-      return r.json() as Promise<Record<string, CorpusWork>>;
-    })
+  const p = fetchJsonCached<Record<string, CorpusWork>>(
+    `${base}/${encodeURIComponent(chunkId)}.json`
+  )
     .then((obj) => {
       let works = corpusWorksBySlug.get(pack.slug);
       if (!works) {
@@ -163,6 +227,42 @@ export function fetchCorpusChunk(pack: KnowledgePack, chunkId: string): Promise<
     });
 
   corpusChunkInflight.set(key, p);
+  return p;
+}
+
+export function preloadAllCorpusChunks(
+  pack: KnowledgePack,
+  summary: CorpusIndexSummary,
+  onChunkLoaded?: () => void
+): Promise<void> {
+  const existing = corpusPreloadInflight.get(pack.slug);
+  if (existing) return existing;
+
+  const ids = summary.groupMeta.map((g) => g.id);
+  if (summary.supplementItems.length > 0) ids.push('coastal');
+  const pending = ids.filter((id) => !isCorpusChunkLoaded(pack.slug, id));
+  if (pending.length === 0) return Promise.resolve();
+
+  let cursor = 0;
+  const concurrency = Math.min(4, pending.length);
+
+  const worker = async () => {
+    while (cursor < pending.length) {
+      const cid = pending[cursor++];
+      const ok = await fetchCorpusChunk(pack, cid);
+      if (ok && onChunkLoaded) onChunkLoaded();
+    }
+  };
+
+  const p = Promise.all(Array.from({ length: concurrency }, () => worker()))
+    .then(() => {
+      corpusPreloadInflight.delete(pack.slug);
+    })
+    .catch(() => {
+      corpusPreloadInflight.delete(pack.slug);
+    });
+
+  corpusPreloadInflight.set(pack.slug, p);
   return p;
 }
 
@@ -210,11 +310,7 @@ export function loadStaticAnthologyIndex(pack: KnowledgePack): Promise<StaticAnt
   if (existing) return existing;
 
   const base = normalizeDataBase(pack);
-  const p = fetch(`${base}/index.json`, { credentials: 'same-origin' })
-    .then((r) => {
-      if (!r.ok) throw new Error('HTTP ' + r.status);
-      return r.json() as Promise<StaticAnthologyIndex>;
-    })
+  const p = fetchJsonCached<StaticAnthologyIndex>(`${base}/index.json`)
     .then((data) => {
       const normalized: StaticAnthologyIndex = {
         title: data.title,
@@ -251,9 +347,7 @@ export async function loadStaticAnthologyItemBody(
 
   const base = normalizeDataBase(pack);
   const url = `${base}/${segs.map((s) => encodeURIComponent(s)).join('/')}`;
-  const resp = await fetch(url, { credentials: 'same-origin' });
-  if (!resp.ok) throw new Error('HTTP ' + resp.status);
-  const text = await resp.text();
+  const text = await fetchTextCached(url);
   anthologyBodyCache.set(cacheKey, text);
   return text;
 }

@@ -6,7 +6,8 @@ import {
   getCachedCorpusIndex,
   getCachedCorpusWork,
   isCorpusChunkLoaded,
-  loadCorpusIndex
+  loadCorpusIndex,
+  preloadAllCorpusChunks
 } from '../lib/packIndex';
 import type { CorpusIndexSummary, CorpusItem, KnowledgePack } from '../lib/types';
 
@@ -81,15 +82,31 @@ export function CorpusReaderPage({ pack, search, navigate }: CorpusReaderPagePro
   );
   const [loadError, setLoadError] = useState('');
   const [chunkVersion, setChunkVersion] = useState(0);
+  const [chunkErrors, setChunkErrors] = useState<Record<string, boolean>>({});
   const [currentGroup, setCurrentGroup] = useState('');
   const [currentCat, setCurrentCat] = useState('ALL');
   const [keyword, setKeyword] = useState('');
   const [selectedUid, setSelectedUid] = useState('');
-  const preloadStartedRef = useRef(false);
   const paneOriginalRef = useRef<HTMLElement>(null);
   const paneNotesRef = useRef<HTMLElement>(null);
 
   const urlUid = useMemo(() => new URLSearchParams(search).get('uid') || '', [search]);
+
+  const loadChunkWithState = useCallback(
+    (cid: string) => {
+      if (!cid || cid === 'ALL') return;
+      setChunkErrors((prev) => (prev[cid] ? { ...prev, [cid]: false } : prev));
+      void fetchCorpusChunk(pack, cid).then((ok) => {
+        if (ok) {
+          setChunkVersion((v) => v + 1);
+          setChunkErrors((prev) => (prev[cid] ? { ...prev, [cid]: false } : prev));
+        } else {
+          setChunkErrors((prev) => ({ ...prev, [cid]: true }));
+        }
+      });
+    },
+    [pack]
+  );
 
   // Load pack index via shared cache
   useEffect(() => {
@@ -124,11 +141,13 @@ export function CorpusReaderPage({ pack, search, navigate }: CorpusReaderPagePro
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pack.slug, pack.title, notifyCorpusIndexLoaded]);
 
-  // Resolve initial UID from query string or cloud-synced progress (for gd-yuwen)
+  // Resolve initial UID from query string or cloud-synced progress, then preload all chunks in background
   useEffect(() => {
     if (!indexData) return;
     const isYuwen = pack.slug === 'gd-yuwen';
     const targetUid = urlUid || (isYuwen ? prefs.lastYuwenUid : '');
+    let priorityChunk = indexData.groupMeta[0]?.id || '';
+
     if (targetUid) {
       const hit =
         indexData.allItems.find((l) => l.uid === targetUid) ||
@@ -136,36 +155,50 @@ export function CorpusReaderPage({ pack, search, navigate }: CorpusReaderPagePro
       if (hit) {
         setCurrentGroup(hit.groupId);
         setSelectedUid(hit.uid);
-        void fetchCorpusChunk(pack, chunkIdForGroup(hit.groupId)).then(() =>
-          setChunkVersion((v) => v + 1)
-        );
-        return;
+        priorityChunk = chunkIdForGroup(hit.groupId);
       }
+    } else if (priorityChunk) {
+      setCurrentGroup((cur) => cur || priorityChunk);
     }
-    const firstGroupId = indexData.groupMeta[0]?.id;
-    if (firstGroupId) {
-      setCurrentGroup((cur) => cur || firstGroupId);
-      void fetchCorpusChunk(pack, firstGroupId).then(() => setChunkVersion((v) => v + 1));
+
+    let cancelled = false;
+    const startBackgroundPreload = () => {
+      if (cancelled) return;
+      void preloadAllCorpusChunks(pack, indexData, () => {
+        if (!cancelled) setChunkVersion((v) => v + 1);
+      }).then(() => {
+        if (!cancelled) {
+          setChunkVersion((v) => v + 1);
+          notifyCorpusIndexLoaded();
+        }
+      });
+    };
+
+    if (priorityChunk) {
+      void fetchCorpusChunk(pack, priorityChunk).then((ok) => {
+        if (cancelled) return;
+        if (ok) {
+          setChunkVersion((v) => v + 1);
+        } else {
+          setChunkErrors((prev) => ({ ...prev, [priorityChunk]: true }));
+        }
+        startBackgroundPreload();
+      });
+    } else {
+      startBackgroundPreload();
     }
+
+    return () => {
+      cancelled = true;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [indexData, pack.slug, urlUid]);
 
   const preloadAll = useCallback(() => {
-    if (!indexData || preloadStartedRef.current) return;
-    const ids = indexData.groupMeta.map((g) => g.id);
-    if (indexData.supplementItems.length > 0) ids.push('coastal');
-    const pending = ids.filter((id) => !isCorpusChunkLoaded(pack.slug, id));
-    if (pending.length === 0) return;
-    preloadStartedRef.current = true;
-    let idx = 0;
-    const worker = async () => {
-      while (idx < pending.length) {
-        const cid = pending[idx++];
-        await fetchCorpusChunk(pack, cid);
-      }
-    };
-    Promise.all([worker(), worker(), worker()]).then(() => {
-      preloadStartedRef.current = false;
+    if (!indexData) return;
+    void preloadAllCorpusChunks(pack, indexData, () => {
+      setChunkVersion((v) => v + 1);
+    }).then(() => {
       setChunkVersion((v) => v + 1);
       notifyCorpusIndexLoaded();
     });
@@ -226,7 +259,7 @@ export function CorpusReaderPage({ pack, search, navigate }: CorpusReaderPagePro
     }
     const cid = chunkIdForGroup(currentItem.groupId);
     if (!isCorpusChunkLoaded(pack.slug, cid)) {
-      void fetchCorpusChunk(pack, cid).then(() => setChunkVersion((v) => v + 1));
+      loadChunkWithState(cid);
     }
     const author = getAuthor(currentItem);
     const docKey = `${pack.slug}/${currentItem.workId}`;
@@ -294,6 +327,8 @@ export function CorpusReaderPage({ pack, search, navigate }: CorpusReaderPagePro
     return <div className="state-center">正在加载《{pack.title}》索引…</div>;
   }
 
+  const activeChunkId = currentItem ? chunkIdForGroup(currentItem.groupId) : '';
+  const activeChunkFailed = Boolean(activeChunkId && chunkErrors[activeChunkId]);
   const work = currentItem ? getCachedCorpusWork(pack.slug, currentItem.workId) : undefined;
   const currentDocKey = currentItem ? `${pack.slug}/${currentItem.workId}` : '';
   const itemNote = currentDocKey ? notesMap[currentDocKey] : undefined;
@@ -334,7 +369,7 @@ export function CorpusReaderPage({ pack, search, navigate }: CorpusReaderPagePro
                       className={`grade-btn${currentGroup === g.id ? ' active' : ''}`}
                       onClick={() => {
                         setCurrentGroup(g.id);
-                        void fetchCorpusChunk(pack, g.id).then(() => setChunkVersion((v) => v + 1));
+                        loadChunkWithState(g.id);
                       }}
                     >
                       <span>{g.name}</span>
@@ -354,9 +389,7 @@ export function CorpusReaderPage({ pack, search, navigate }: CorpusReaderPagePro
                     onClick={() => {
                       setCurrentGroup('COASTAL');
                       setCurrentCat('ALL');
-                      void fetchCorpusChunk(pack, 'coastal').then(() =>
-                        setChunkVersion((v) => v + 1)
-                      );
+                      loadChunkWithState('coastal');
                     }}
                   >
                     <span>{supplementGroupName}</span>
@@ -453,10 +486,21 @@ export function CorpusReaderPage({ pack, search, navigate }: CorpusReaderPagePro
                   <h2 className="article-title">《{currentItem.title}》</h2>
                   <div className="article-author">{getAuthor(currentItem)}</div>
 
-                  {!work ? (
-                    <div style={{ color: 'var(--text-muted)', padding: '24px 0' }}>正在按需加载该分组内容…</div>
+                  {!work && activeChunkFailed ? (
+                    <div className="article-loading-state">
+                      <span>正文加载失败（可能是网络波动或登录态过期）。</span>
+                      <button
+                        type="button"
+                        className="hub-btn hub-btn-sm"
+                        onClick={() => loadChunkWithState(activeChunkId)}
+                      >
+                        重试加载
+                      </button>
+                    </div>
+                  ) : !work ? (
+                    <div className="article-loading-state">正在加载篇目正文…</div>
                   ) : !work.t ? (
-                    <div style={{ color: 'var(--text-muted)', padding: '24px 0' }}>该篇正文暂缺</div>
+                    <div className="article-loading-state">该篇正文暂缺</div>
                   ) : shouldCenterPoetry(currentItem, work.t, centerPoetryCats) ? (
                     <div className="article-body is-poetry">{work.t}</div>
                   ) : work.t.split(/\n+/).filter((p) => p.trim()).length >= 2 ? (
@@ -521,6 +565,8 @@ export function CorpusReaderPage({ pack, search, navigate }: CorpusReaderPagePro
 
               {!currentItem ? (
                 <div style={{ fontSize: 13, color: 'var(--text-muted)' }}>选择左侧篇目查看译文与注释。</div>
+              ) : !work && activeChunkFailed ? (
+                <div style={{ fontSize: 13, color: 'var(--text-muted)' }}>译文与注释加载失败，请点击左侧「重试加载」。</div>
               ) : !work ? (
                 <div style={{ fontSize: 13, color: 'var(--text-muted)' }}>正在加载译文与注释…</div>
               ) : (
