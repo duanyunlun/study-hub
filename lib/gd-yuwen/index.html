@@ -1144,7 +1144,7 @@
     if (!notesSyncDotEl || !window.StudyNotesWidget) return;
     const on = window.StudyNotesWidget.isConfigured();
     notesSyncDotEl.classList.toggle("on", on);
-    notesSyncDotEl.title = on ? "已连接私有云端笔记库" : "未连接私有云端笔记库";
+    notesSyncDotEl.title = on ? "已登录云端同步" : "未登录云端同步";
   }
   if (window.StudyNotesWidget) {
     updateNotesDot();

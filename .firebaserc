@@ -1,0 +1,6 @@
+{
+  "projects": {
+    "default": "responsible-imagery-l4flp",
+    "production": "responsible-imagery-l4flp"
+  }
+}

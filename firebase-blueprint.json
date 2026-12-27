@@ -1,0 +1,271 @@
+{
+  "entities": {
+    "StudyNote": {
+      "title": "StudyNote",
+      "description": "A personal reading note or reflection tied to a Study Hub document or lesson, readable and writable only by the owner account.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the note owner (immutable).",
+          "maxLength": 128
+        },
+        "docKey": {
+          "type": "string",
+          "description": "Stable logical document identifier such as gd-yuwen/w0109, md/example-note, or kb/<docId> (immutable).",
+          "maxLength": 300
+        },
+        "title": {
+          "type": "string",
+          "description": "Title of the referenced study item.",
+          "maxLength": 300
+        },
+        "topic": {
+          "type": "string",
+          "description": "Topic slug such as gd-yuwen, md, kb, or study-hub.",
+          "maxLength": 100
+        },
+        "topicTitle": {
+          "type": "string",
+          "description": "Display name of the topic.",
+          "maxLength": 120
+        },
+        "author": {
+          "type": "string",
+          "description": "Author or attribution of the referenced study item.",
+          "maxLength": 160
+        },
+        "status": {
+          "type": "string",
+          "description": "Reading status marker: empty, 已读, or 重点收藏.",
+          "maxLength": 20,
+          "enum": ["", "已读", "重点收藏"]
+        },
+        "tags": {
+          "type": "array",
+          "description": "Unique note tags (up to 20 items, each 1..40 chars).",
+          "items": {
+            "type": "string",
+            "maxLength": 40
+          },
+          "maxItems": 20
+        },
+        "url": {
+          "type": "string",
+          "description": "Optional relative or http(s) URL linking back to the source item.",
+          "maxLength": 1000,
+          "pattern": "^(|https?://.*|[.]/.*|[.][.]/.*|/[^/].*)$"
+        },
+        "body": {
+          "type": "string",
+          "description": "Markdown reflection content.",
+          "maxLength": 50000
+        },
+        "excerpt": {
+          "type": "string",
+          "description": "Plain-text preview excerpt derived from body.",
+          "maxLength": 300
+        },
+        "updatedAtDisplay": {
+          "type": "string",
+          "description": "Formatted local display timestamp (YYYY-MM-DD HH:mm).",
+          "maxLength": 40
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Firestore server timestamp when the note was created (immutable)."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Firestore server timestamp when the note was last updated."
+        }
+      },
+      "required": [
+        "ownerId",
+        "docKey",
+        "title",
+        "topic",
+        "topicTitle",
+        "author",
+        "status",
+        "tags",
+        "url",
+        "body",
+        "excerpt",
+        "updatedAtDisplay",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "KnowledgeDoc": {
+      "title": "KnowledgeDoc",
+      "description": "An authored or imported personal Markdown document stored in Cloud Firestore for the single owner account.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the owner (immutable).",
+          "maxLength": 128
+        },
+        "title": {
+          "type": "string",
+          "description": "Document title.",
+          "maxLength": 200
+        },
+        "category": {
+          "type": "string",
+          "description": "Category label shown on the bookshelf.",
+          "maxLength": 60
+        },
+        "summary": {
+          "type": "string",
+          "description": "Short summary or excerpt.",
+          "maxLength": 400
+        },
+        "tags": {
+          "type": "array",
+          "description": "Unique document tags (up to 20 items, each 1..40 chars).",
+          "items": {
+            "type": "string",
+            "maxLength": 40
+          },
+          "maxItems": 20
+        },
+        "content": {
+          "type": "string",
+          "description": "Full Markdown document body.",
+          "maxLength": 150000
+        },
+        "pinned": {
+          "type": "boolean",
+          "description": "Whether the document is pinned/favorited on the bookshelf."
+        },
+        "wordCount": {
+          "type": "integer",
+          "description": "Estimated word/character count of content."
+        },
+        "status": {
+          "type": "string",
+          "description": "Lifecycle status: active or archived.",
+          "enum": ["active", "archived"]
+        },
+        "createdAtDisplay": {
+          "type": "string",
+          "description": "Formatted creation timestamp (immutable).",
+          "maxLength": 40
+        },
+        "updatedAtDisplay": {
+          "type": "string",
+          "description": "Formatted last-updated timestamp.",
+          "maxLength": 40
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Firestore server timestamp when created (immutable)."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Firestore server timestamp when last updated."
+        }
+      },
+      "required": [
+        "ownerId",
+        "title",
+        "category",
+        "summary",
+        "tags",
+        "content",
+        "pinned",
+        "wordCount",
+        "status",
+        "createdAtDisplay",
+        "updatedAtDisplay",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "UserPreferences": {
+      "title": "UserPreferences",
+      "description": "Cross-device synced preferences, bookshelf pins, recent items, and Yuwen reading position for the owner account.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the owner (immutable, equals document ID).",
+          "maxLength": 128
+        },
+        "theme": {
+          "type": "string",
+          "description": "Color theme preference: light, dark, or system.",
+          "enum": ["light", "dark", "system"]
+        },
+        "pinnedSlugs": {
+          "type": "array",
+          "description": "Pinned static catalog item slugs (unique, up to 100).",
+          "items": {
+            "type": "string",
+            "maxLength": 120
+          },
+          "maxItems": 100
+        },
+        "recentKeys": {
+          "type": "array",
+          "description": "Most recently opened item keys such as doc:<id>, cat:<slug>, or yuwen:<uid> (unique, up to 10).",
+          "items": {
+            "type": "string",
+            "maxLength": 240
+          },
+          "maxItems": 10
+        },
+        "lastYuwenUid": {
+          "type": "string",
+          "description": "Last viewed Yuwen lesson UID for resuming reading.",
+          "maxLength": 200
+        },
+        "lastYuwenGrade": {
+          "type": "string",
+          "description": "Last viewed Yuwen grade ID.",
+          "maxLength": 20
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Firestore server timestamp when created (immutable)."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Firestore server timestamp when last updated."
+        }
+      },
+      "required": [
+        "ownerId",
+        "theme",
+        "pinnedSlugs",
+        "recentKeys",
+        "lastYuwenUid",
+        "lastYuwenGrade",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/notes/{noteId}": {
+      "schema": "StudyNote",
+      "description": "Personal study notes keyed by deterministic base64url docKey ID (n_<base64url>)."
+    },
+    "/documents/{docId}": {
+      "schema": "KnowledgeDoc",
+      "description": "Personal cloud Markdown knowledge documents keyed by d_<id>."
+    },
+    "/preferences/{userId}": {
+      "schema": "UserPreferences",
+      "description": "Owner cross-device preferences, pins, recent items, and reading progress."
+    }
+  }
+}

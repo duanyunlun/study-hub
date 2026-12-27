@@ -312,7 +312,7 @@
       <button type="button" class="hub-btn hub-btn-sm" id="btn-embed">接入其他网页</button>
       <button type="button" class="hub-btn hub-btn-sm" id="btn-refresh">刷新云端</button>
       <button type="button" class="hub-btn hub-btn-sm" id="btn-export">导出 Markdown</button>
-      <button type="button" class="hub-btn hub-btn-sm" id="btn-cfg">同步设置</button>
+      <button type="button" class="hub-btn hub-btn-sm" id="btn-cfg">云端账号</button>
       <div class="theme-switch" id="theme-switch" role="group" aria-label="主题切换">
         <button type="button" class="theme-btn" data-theme="light">浅色</button>
         <button type="button" class="theme-btn" data-theme="dark">深色</button>
@@ -342,7 +342,6 @@
   let keyword = "";
   let editingKey = "";
   const fullCache = Object.create(null);
-  const conflictMap = Object.create(null);
 
   function clearFullCache(keepKey) {
     Object.keys(fullCache).forEach((k) => {
@@ -375,7 +374,7 @@
   function updateDot() {
     const on = window.HubNotes && window.HubNotes.isConfigured();
     syncDotEl.classList.toggle("on", Boolean(on));
-    syncDotEl.title = on ? "已连接私有云端笔记库" : "未连接私有云端笔记库";
+    syncDotEl.title = on ? "已登录云端同步" : "未登录云端同步";
   }
 
   function renderFilters(shownCount) {
@@ -401,16 +400,56 @@
 
   function render() {
     updateDot();
-    if (!window.HubNotes || !window.HubNotes.isConfigured()) {
+    const state = window.HubNotes && window.HubNotes.getAuthState ? window.HubNotes.getAuthState() : { ready: false, user: null, accessDenied: false, error: "" };
+    if (!window.HubNotes || !state.ready) {
+      filterBarEl.innerHTML = "";
+      activeTagBarEl.classList.remove("visible");
+      listEl.innerHTML = '<div class="empty-box"><p>正在检查云端登录状态…</p></div>';
+      return;
+    }
+    if (!state.user) {
+      filterBarEl.innerHTML = "";
+      activeTagBarEl.classList.remove("visible");
+      const embedded = window.HubNotes.isEmbeddedFrame && window.HubNotes.isEmbeddedFrame();
+      const standaloneHref = window.HubNotes.getStandaloneUrl ? window.HubNotes.getStandaloneUrl() : location.href;
+      listEl.innerHTML =
+        '<div class="empty-box">' +
+          '<p>使用 Google 账号登录后，你在各设备阅读时记录的感悟将实时同步至此（仅本人账号可读写）。</p>' +
+          '<button type="button" class="hub-btn hub-btn-primary" id="btn-empty-cfg">使用 Google 账号登录</button>' +
+          (embedded ? '<p style="margin-top:12px;margin-bottom:0"><a class="hub-btn hub-btn-sm" href="' + esc(standaloneHref) + '" target="_blank" rel="noopener noreferrer">在新标签页中打开并登录 (Open in Browser to Sign In)</a></p>' : '') +
+        '</div>';
+      const btn = document.getElementById("btn-empty-cfg");
+      if (btn) btn.addEventListener("click", async () => {
+        btn.disabled = true;
+        try {
+          await window.HubNotes.signInWithGoogle();
+        } catch (err) {
+          if (err && err.needsStandaloneBrowser) {
+            window.HubNotes.openConfigModal(resetAndLoadCloudIndex);
+          } else {
+            alert(window.HubNotes.formatUiError(err));
+          }
+          btn.disabled = false;
+        }
+      });
+      return;
+    }
+    if (state.accessDenied) {
       filterBarEl.innerHTML = "";
       activeTagBarEl.classList.remove("visible");
       listEl.innerHTML =
         '<div class="empty-box">' +
-          '<p>尚未连接私有 GitHub 笔记库。<br>连接后，你在任何设备上阅读课文或笔记写下的感悟都会在这里实时汇聚。</p>' +
-          '<button type="button" class="hub-btn hub-btn-primary" id="btn-empty-cfg">连接私有笔记库</button>' +
+          '<p>' + esc(state.error || "当前 Google 账号无权访问此私人感悟库。") + '</p>' +
+          '<button type="button" class="hub-btn hub-btn-primary" id="btn-switch-acct">切换 Google 账号</button>' +
         '</div>';
-      const btn = document.getElementById("btn-empty-cfg");
-      if (btn) btn.addEventListener("click", () => window.HubNotes.openConfigModal(resetAndLoadCloudIndex));
+      const swBtn = document.getElementById("btn-switch-acct");
+      if (swBtn) swBtn.addEventListener("click", async () => {
+        try {
+          await window.HubNotes.signInWithGoogle({ selectAccount: true });
+        } catch (err) {
+          window.HubNotes.openConfigModal(resetAndLoadCloudIndex);
+        }
+      });
       return;
     }
 
@@ -449,17 +488,7 @@
       const curStatus = (loaded && loaded.meta && typeof loaded.meta.status === "string")
         ? loaded.meta.status
         : (it.status || "");
-      const conflictHtml = conflictMap[it.docKey]
-        ? (
-          '<div class="journal-alert">' +
-            '<span>另一台设备刚更新了本篇感悟（409 冲突）。</span>' +
-            '<span>' +
-              '<button type="button" class="hub-btn hub-btn-sm" data-act="reload-edit" data-key="' + esc(it.docKey) + '">拉取最新</button> ' +
-              '<button type="button" class="hub-btn hub-btn-primary hub-btn-sm" data-act="force-save-edit" data-key="' + esc(it.docKey) + '">用当前内容覆盖</button>' +
-            '</span>' +
-          '</div>'
-        )
-        : "";
+      const displayTime = it.updatedAtDisplay || it.updatedAt || "";
       const editorHtml = isEditing
         ? (
           '<div class="inline-editor" data-editor="' + esc(it.docKey) + '">' +
@@ -472,9 +501,8 @@
                 '<option value="重点收藏"' + (curStatus === "重点收藏" ? " selected" : "") + '>重点收藏</option>' +
               '</select>' +
             '</div>' +
-            conflictHtml +
             '<div class="journal-actions">' +
-              '<div class="journal-actions-left"><span class="journal-status' + (conflictMap[it.docKey] ? " warn" : "") + '" data-e-status>' + (conflictMap[it.docKey] ? "云端有更新（冲突）" : "") + '</span></div>' +
+              '<div class="journal-actions-left"><span class="journal-status" data-e-status></span></div>' +
               '<div class="journal-actions-right">' +
                 '<button type="button" class="hub-btn hub-btn-sm" data-act="cancel-edit">取消</button>' +
                 '<button type="button" class="hub-btn hub-btn-primary hub-btn-sm" data-act="save-edit" data-key="' + esc(it.docKey) + '">保存到云端</button>' +
@@ -493,7 +521,7 @@
               (it.author ? '<span class="entry-author">' + esc(it.author) + '</span>' : '') +
               statusBadge +
             '</div>' +
-            '<span class="entry-time">' + esc(it.updatedAt || "") + '</span>' +
+            '<span class="entry-time">' + esc(displayTime) + '</span>' +
           '</div>' +
           (isEditing ? '' : '<div class="entry-excerpt">' + esc(it.excerpt || "（仅标记状态，无正文感悟）") + '</div>') +
           '<div class="entry-foot">' +
@@ -523,11 +551,12 @@
       const idx = await window.HubNotes.fetchIndex();
       clearFullCache(editingKey || undefined);
       allEntries = Object.values(idx.notes || {}).sort((a, b) =>
-        String(b.updatedAt || "").localeCompare(String(a.updatedAt || ""))
+        String(b.updatedAtDisplay || b.updatedAt || "").localeCompare(String(a.updatedAtDisplay || a.updatedAt || ""))
       );
       render();
     } catch (err) {
-      listEl.innerHTML = '<div class="empty-box"><p>拉取云端失败：' + esc(err.message || "网络错误") + '</p><button type="button" class="hub-btn hub-btn-primary" id="btn-retry-idx">重试</button></div>';
+      const msg = window.HubNotes.formatUiError ? window.HubNotes.formatUiError(err) : (err.message || "网络错误");
+      listEl.innerHTML = '<div class="empty-box"><p>拉取云端失败：' + esc(msg) + '</p><button type="button" class="hub-btn hub-btn-primary" id="btn-retry-idx">重试</button></div>';
       const rb = document.getElementById("btn-retry-idx");
       if (rb) rb.addEventListener("click", loadCloudIndex);
     }
@@ -536,8 +565,9 @@
   function openEmbedModal() {
     const old = document.getElementById("hub-embed-modal");
     if (old) old.remove();
-    const snippet = '<script src="https://duanyunlun.github.io/study-hub/shared/widget.js" defer><\/script>';
-    const extSnippet = '<script\n  src="https://duanyunlun.github.io/study-hub/shared/widget.js"\n  data-topic="world-history-map"\n  data-topic-title="世界历史地图"\n  defer\n><\/script>';
+    const widgetUrl = new URL("../shared/widget.js", location.href).href;
+    const snippet = '<script src="' + widgetUrl + '" defer><\/script>';
+    const extSnippet = '<script\n  src="' + widgetUrl + '"\n  data-topic="world-history-map"\n  data-topic-title="世界历史地图"\n  defer\n><\/script>';
     const spaSnippet = 'window.StudyNotesWidget?.setContext({\n  docKey: "world-history-map/roman-empire",\n  title: "罗马帝国时期",\n  topic: "world-history-map",\n  topicTitle: "世界历史地图",\n  url: location.href\n});';
 
     const backdrop = document.createElement("div");
@@ -546,7 +576,7 @@
     backdrop.innerHTML =
       '<div class="hub-modal" role="dialog" aria-modal="true" aria-label="将感悟入口接入其他网页" style="max-width:560px">' +
         '<h3>将感悟入口接入其他网页</h3>' +
-        '<p class="hub-modal-sub">在同域名（<code>https://duanyunlun.github.io/&lt;仓库名&gt;/</code>）下的任意静态仓库页面 <code>&lt;/body&gt;</code> 前粘贴以下 <strong>1 行代码</strong>，即可在网页右侧出现可展开的「感悟」抽屉并自动共享本机已配置的私有仓库 Token。</p>' +
+        '<p class="hub-modal-sub">当前站点已开启仅本人账号私有访问。在同域名已登录的静态网页 <code>&lt;/body&gt;</code> 前粘贴以下 <strong>1 行代码</strong>，即可在网页右侧出现可展开的「感悟」抽屉并自动共享登录态与主题。</p>' +
         '<div class="hub-field">' +
           '<label>最简接入（自动识别页面标题与路径）</label>' +
           '<pre style="padding:10px 12px;border-radius:7px;background:var(--code-bg);border:1px solid var(--border);overflow-x:auto;font-family:var(--font-mono);font-size:12px;line-height:1.55"><code id="embed-code-1">' + esc(snippet) + '</code></pre>' +
@@ -612,7 +642,7 @@
         if (it.author) chunks.push("- 作者：" + it.author);
         if (it.status) chunks.push("- 状态：" + it.status);
         if (it.tags && it.tags.length) chunks.push("- 标签：" + it.tags.map((t) => "#" + t).join(" "));
-        if (it.updatedAt) chunks.push("- 更新：" + it.updatedAt);
+        if (it.updatedAtDisplay || it.updatedAt) chunks.push("- 更新：" + (it.updatedAtDisplay || it.updatedAt));
         chunks.push("");
         chunks.push(full ? full.body : (it.excerpt || ""));
         chunks.push("");
@@ -625,7 +655,7 @@
       a.download = "我的学习感悟集.md";
       a.click();
     } catch (err) {
-      alert("导出失败：" + (err.message || "网络错误"));
+      alert("导出失败：" + (window.HubNotes.formatUiError ? window.HubNotes.formatUiError(err) : (err.message || "网络错误")));
     } finally {
       btn.disabled = false;
       btn.textContent = "导出 Markdown";
@@ -659,7 +689,6 @@
 
   function resetAndLoadCloudIndex() {
     editingKey = "";
-    Object.keys(conflictMap).forEach((k) => delete conflictMap[k]);
     clearFullCache();
     loadCloudIndex();
   }
@@ -689,7 +718,6 @@
 
     if (act === "edit") {
       if (editingKey === key) {
-        delete conflictMap[key];
         editingKey = "";
         render();
         return;
@@ -700,34 +728,17 @@
         const note = await window.HubNotes.fetchNote(key);
         if (note) fullCache[key] = note;
         else delete fullCache[key];
-        delete conflictMap[key];
         editingKey = key;
         render();
       } catch (err) {
-        alert("加载感悟原文失败：" + (err.message || "网络错误"));
+        alert("加载感悟原文失败：" + (window.HubNotes.formatUiError ? window.HubNotes.formatUiError(err) : (err.message || "网络错误")));
         actBtn.disabled = false;
         actBtn.textContent = "编辑";
       }
     } else if (act === "cancel-edit") {
-      delete conflictMap[editingKey];
       editingKey = "";
       render();
-    } else if (act === "reload-edit") {
-      actBtn.disabled = true;
-      actBtn.textContent = "拉取中…";
-      try {
-        const note = await window.HubNotes.fetchNote(key);
-        if (note) fullCache[key] = note;
-        else delete fullCache[key];
-        delete conflictMap[key];
-        render();
-      } catch (err) {
-        alert("拉取最新失败：" + (err.message || "网络错误"));
-        actBtn.disabled = false;
-        actBtn.textContent = "拉取最新";
-      }
-    } else if (act === "save-edit" || act === "force-save-edit") {
-      const forceOverwrite = act === "force-save-edit";
+    } else if (act === "save-edit") {
       const item = allEntries.find((x) => x.docKey === key);
       const ed = listEl.querySelector('[data-editor="' + CSS.escape(key) + '"]');
       if (!item || !ed) return;
@@ -740,11 +751,6 @@
       if (saveBtn) saveBtn.disabled = true;
       if (statusEl) { statusEl.className = "journal-status"; statusEl.textContent = "正在保存到云端…"; }
       try {
-        let shaToUse = fullCache[key] ? fullCache[key].sha : undefined;
-        if (forceOverwrite) {
-          const latest = await window.HubNotes.fetchNote(key);
-          shaToUse = latest ? latest.sha : undefined;
-        }
         const saved = await window.HubNotes.saveNote({
           docKey: key,
           title: item.title,
@@ -754,64 +760,31 @@
           url: item.url,
           tags,
           status,
-          body,
-          sha: shaToUse
+          body
         });
         fullCache[key] = saved;
-        delete conflictMap[key];
         editingKey = "";
         await loadCloudIndex();
       } catch (err) {
-        if (err && err.indexSyncFailed && err.savedSha) {
-          fullCache[key] = {
-            sha: err.savedSha,
-            body,
-            meta: err.savedMeta || { tags: window.HubNotes.parseTags(tags), status }
-          };
-          delete conflictMap[key];
-          const oldAlert = ed.querySelector(".journal-alert");
-          if (oldAlert) oldAlert.remove();
-          if (statusEl) {
-            statusEl.className = "journal-status warn";
-            statusEl.textContent = "正文已保存，但索引同步失败，请再点「保存到云端」重试索引";
-          }
-          if (saveBtn) saveBtn.disabled = false;
-          actBtn.disabled = false;
-        } else if (err && err.status === 409) {
-          fullCache[key] = {
-            sha: fullCache[key] ? fullCache[key].sha : undefined,
-            body,
-            meta: { tags: window.HubNotes.parseTags(tags), status }
-          };
-          conflictMap[key] = true;
-          render();
-        } else {
-          if (statusEl) {
-            statusEl.className = "journal-status err";
-            statusEl.textContent = err.message || "保存失败";
-          }
-          if (saveBtn) saveBtn.disabled = false;
-          actBtn.disabled = false;
+        if (statusEl) {
+          statusEl.className = "journal-status err";
+          statusEl.textContent = window.HubNotes.formatUiError ? window.HubNotes.formatUiError(err) : (err.message || "保存失败");
         }
+        if (saveBtn) saveBtn.disabled = false;
+        actBtn.disabled = false;
       }
     } else if (act === "del") {
       const item = allEntries.find((x) => x.docKey === key);
       if (!item) return;
-      if (!confirm("确定从云端私有库删除《" + (item.title || key) + "》的这条感悟吗？")) return;
+      if (!confirm("确定从云端删除《" + (item.title || key) + "》的这条感悟吗？")) return;
       actBtn.disabled = true;
       try {
-        const note = fullCache[key] || await window.HubNotes.fetchNote(key);
-        if (note && note.sha) {
-          await window.HubNotes.deleteNote(key, note.sha);
-        } else {
-          await window.HubNotes.removeIndexEntry(key);
-        }
+        await window.HubNotes.deleteNote(key);
         delete fullCache[key];
-        delete conflictMap[key];
         if (editingKey === key) editingKey = "";
         await loadCloudIndex();
       } catch (err) {
-        alert("删除失败：" + (err.message || "网络错误"));
+        alert("删除失败：" + (window.HubNotes.formatUiError ? window.HubNotes.formatUiError(err) : (err.message || "网络错误")));
         actBtn.disabled = false;
       }
     }
@@ -821,9 +794,15 @@
     window.HubShell.bindThemeSwitch("theme-switch");
   }
   if (window.HubNotes) {
-    window.HubNotes.onConfigChange(resetAndLoadCloudIndex);
+    window.HubNotes.onConfigChange((_, info) => {
+      if (info && info.authChanged) {
+        resetAndLoadCloudIndex();
+      } else if (info && info.indexChanged && !editingKey) {
+        loadCloudIndex();
+      }
+    });
   }
-  loadCloudIndex();
+  render();
 })();
 </script>
 </body>

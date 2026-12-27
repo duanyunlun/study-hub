@@ -1,0 +1,308 @@
+rules_version = '2';
+
+// Assumed Data Model:
+// 1. Collection notes (ID: n_<base64url(docKey)>, size 4..1400, matching ^n_[A-Za-z0-9_-]+$)
+//    Fields (14 required, strict allow-list, compatible with all 56 migrated notes):
+//      ownerId, docKey, title, topic, topicTitle, author, status, tags, url,
+//      body, excerpt, updatedAtDisplay, createdAt, updatedAt
+// 2. Collection documents (ID: d_<id>, size 8..66, matching ^d_[A-Za-z0-9_-]+$)
+//    Fields (13 required, strict allow-list):
+//      ownerId, title, category, summary, tags, content, pinned, wordCount,
+//      status, createdAtDisplay, updatedAtDisplay, createdAt, updatedAt
+// 3. Collection preferences (ID: <userId>, matching request.auth.uid)
+//    Fields (8 required, strict allow-list):
+//      ownerId, theme, pinnedSlugs, recentKeys, lastYuwenUid, lastYuwenGrade,
+//      createdAt, updatedAt
+//
+// Access Matrix:
+// All three collections (/notes/{noteId}, /documents/{docId}, /preferences/{userId}):
+//   - get: single verified owner account (duanyunlun@gmail.com) when doc missing or ownerId == request.auth.uid (and userId == request.auth.uid for preferences)
+//   - list: single verified owner account when resource.data.ownerId == request.auth.uid (paired with client where('ownerId', '==', user.uid))
+//   - create: single verified owner account, valid doc ID, ownerId == request.auth.uid, server timestamps == request.time, full schema validator
+//   - update: single verified owner account, ownerId == request.auth.uid, immutable fields unchanged, updatedAt == request.time, full schema validator
+//   - delete: single verified owner account, ownerId == request.auth.uid
+// All other paths: denied by default.
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwnerAccount() {
+      return isAuthenticated()
+        && request.auth.token.get('email', '') == 'duanyunlun@gmail.com'
+        && request.auth.token.get('email_verified', false) == true;
+    }
+
+    function hasRequiredFields(data, fields) {
+      return data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(data, fields) {
+      return data.keys().hasOnly(fields);
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function isValidNoteId(noteId) {
+      return noteId is string
+        && noteId.size() >= 4
+        && noteId.size() <= 1400
+        && noteId.matches('^n_[A-Za-z0-9_-]+$');
+    }
+
+    function isValidDocId(docId) {
+      return docId is string
+        && docId.size() >= 8
+        && docId.size() <= 66
+        && docId.matches('^d_[A-Za-z0-9_-]+$');
+    }
+
+    function isValidNoteUrl(url) {
+      return url is string
+        && url.size() <= 1000
+        && (url == '' || url.matches('^((?i:https?)://|[.]/|[.][.]/|/[^/]).*'));
+    }
+
+    function isValidNoteStatus(status) {
+      return status is string
+        && status in ['', '已读', '重点收藏'];
+    }
+
+    function isValidTagAt(tags, i) {
+      return i >= tags.size()
+        || (tags[i] is string && tags[i].size() > 0 && tags[i].size() <= 40);
+    }
+
+    function isValidTagsList(tags) {
+      return tags is list
+        && tags.size() <= 20
+        && tags.toSet().size() == tags.size()
+        && tags.join(',').size() <= 820
+        && isValidTagAt(tags, 0)
+        && isValidTagAt(tags, 1)
+        && isValidTagAt(tags, 2)
+        && isValidTagAt(tags, 3)
+        && isValidTagAt(tags, 4)
+        && isValidTagAt(tags, 5)
+        && isValidTagAt(tags, 6)
+        && isValidTagAt(tags, 7)
+        && isValidTagAt(tags, 8)
+        && isValidTagAt(tags, 9)
+        && isValidTagAt(tags, 10)
+        && isValidTagAt(tags, 11)
+        && isValidTagAt(tags, 12)
+        && isValidTagAt(tags, 13)
+        && isValidTagAt(tags, 14)
+        && isValidTagAt(tags, 15)
+        && isValidTagAt(tags, 16)
+        && isValidTagAt(tags, 17)
+        && isValidTagAt(tags, 18)
+        && isValidTagAt(tags, 19);
+    }
+
+    function isValidRecentAt(list, i) {
+      return i >= list.size()
+        || (list[i] is string && list[i].size() > 0 && list[i].size() <= 240);
+    }
+
+    function isValidRecentKeys(list) {
+      return list is list
+        && list.size() <= 10
+        && list.toSet().size() == list.size()
+        && list.join(',').size() <= 2500
+        && isValidRecentAt(list, 0)
+        && isValidRecentAt(list, 1)
+        && isValidRecentAt(list, 2)
+        && isValidRecentAt(list, 3)
+        && isValidRecentAt(list, 4)
+        && isValidRecentAt(list, 5)
+        && isValidRecentAt(list, 6)
+        && isValidRecentAt(list, 7)
+        && isValidRecentAt(list, 8)
+        && isValidRecentAt(list, 9);
+    }
+
+    function isValidPinnedSlugs(list) {
+      return list is list
+        && list.size() <= 100
+        && list.toSet().size() == list.size()
+        && list.join(',').size() <= 4000;
+    }
+
+    function isValidStudyNote(data) {
+      return hasRequiredFields(data, [
+          'ownerId', 'docKey', 'title', 'topic', 'topicTitle',
+          'author', 'status', 'tags', 'url', 'body', 'excerpt',
+          'updatedAtDisplay', 'createdAt', 'updatedAt'
+        ])
+        && hasOnlyAllowedFields(data, [
+          'ownerId', 'docKey', 'title', 'topic', 'topicTitle',
+          'author', 'status', 'tags', 'url', 'body', 'excerpt',
+          'updatedAtDisplay', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string
+        && data.ownerId.size() > 0
+        && data.ownerId.size() <= 128
+        && data.docKey is string
+        && data.docKey.size() > 0
+        && data.docKey.size() <= 300
+        && !(data.docKey.matches('(?s).*([.][.]|\\\\|\\n).*'))
+        && !(data.docKey.matches('^/.*'))
+        && data.title is string
+        && data.title.size() > 0
+        && data.title.size() <= 300
+        && data.topic is string
+        && data.topic.size() > 0
+        && data.topic.size() <= 100
+        && data.topicTitle is string
+        && data.topicTitle.size() <= 120
+        && data.author is string
+        && data.author.size() <= 160
+        && isValidNoteStatus(data.status)
+        && isValidTagsList(data.tags)
+        && isValidNoteUrl(data.url)
+        && data.body is string
+        && data.body.size() <= 50000
+        && data.excerpt is string
+        && data.excerpt.size() <= 300
+        && data.updatedAtDisplay is string
+        && data.updatedAtDisplay.size() > 0
+        && data.updatedAtDisplay.size() <= 40
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidKnowledgeDoc(data) {
+      return hasRequiredFields(data, [
+          'ownerId', 'title', 'category', 'summary', 'tags',
+          'content', 'pinned', 'wordCount', 'status',
+          'createdAtDisplay', 'updatedAtDisplay', 'createdAt', 'updatedAt'
+        ])
+        && hasOnlyAllowedFields(data, [
+          'ownerId', 'title', 'category', 'summary', 'tags',
+          'content', 'pinned', 'wordCount', 'status',
+          'createdAtDisplay', 'updatedAtDisplay', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string
+        && data.ownerId.size() > 0
+        && data.ownerId.size() <= 128
+        && data.title is string
+        && data.title.size() > 0
+        && data.title.size() <= 200
+        && data.category is string
+        && data.category.size() > 0
+        && data.category.size() <= 60
+        && data.summary is string
+        && data.summary.size() <= 400
+        && isValidTagsList(data.tags)
+        && data.content is string
+        && data.content.size() <= 150000
+        && data.pinned is bool
+        && data.wordCount is int
+        && data.wordCount >= 0
+        && data.wordCount <= 200000
+        && data.status is string
+        && data.status in ['active', 'archived']
+        && data.createdAtDisplay is string
+        && data.createdAtDisplay.size() > 0
+        && data.createdAtDisplay.size() <= 40
+        && data.updatedAtDisplay is string
+        && data.updatedAtDisplay.size() > 0
+        && data.updatedAtDisplay.size() <= 40
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserPreferences(data, userId) {
+      return hasRequiredFields(data, [
+          'ownerId', 'theme', 'pinnedSlugs', 'recentKeys',
+          'lastYuwenUid', 'lastYuwenGrade', 'createdAt', 'updatedAt'
+        ])
+        && hasOnlyAllowedFields(data, [
+          'ownerId', 'theme', 'pinnedSlugs', 'recentKeys',
+          'lastYuwenUid', 'lastYuwenGrade', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string
+        && data.ownerId == userId
+        && data.ownerId.size() > 0
+        && data.ownerId.size() <= 128
+        && data.theme is string
+        && data.theme in ['light', 'dark', 'system']
+        && isValidPinnedSlugs(data.pinnedSlugs)
+        && isValidRecentKeys(data.recentKeys)
+        && data.lastYuwenUid is string
+        && data.lastYuwenUid.size() <= 200
+        && data.lastYuwenGrade is string
+        && data.lastYuwenGrade.size() <= 20
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    match /notes/{noteId} {
+      allow get: if isOwnerAccount()
+        && (resource == null || resource.data.ownerId == request.auth.uid);
+      allow list: if isOwnerAccount()
+        && resource.data.ownerId == request.auth.uid;
+      allow create: if isOwnerAccount()
+        && isValidNoteId(noteId)
+        && request.resource.data.ownerId == request.auth.uid
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time
+        && isValidStudyNote(request.resource.data);
+      allow update: if isOwnerAccount()
+        && resource.data.ownerId == request.auth.uid
+        && areImmutableFieldsUnchanged(['ownerId', 'docKey', 'createdAt'])
+        && request.resource.data.updatedAt == request.time
+        && isValidStudyNote(request.resource.data);
+      allow delete: if isOwnerAccount()
+        && resource.data.ownerId == request.auth.uid;
+    }
+
+    match /documents/{docId} {
+      allow get: if isOwnerAccount()
+        && (resource == null || resource.data.ownerId == request.auth.uid);
+      allow list: if isOwnerAccount()
+        && resource.data.ownerId == request.auth.uid;
+      allow create: if isOwnerAccount()
+        && isValidDocId(docId)
+        && request.resource.data.ownerId == request.auth.uid
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time
+        && isValidKnowledgeDoc(request.resource.data);
+      allow update: if isOwnerAccount()
+        && resource.data.ownerId == request.auth.uid
+        && areImmutableFieldsUnchanged(['ownerId', 'createdAt', 'createdAtDisplay'])
+        && request.resource.data.updatedAt == request.time
+        && isValidKnowledgeDoc(request.resource.data);
+      allow delete: if isOwnerAccount()
+        && resource.data.ownerId == request.auth.uid;
+    }
+
+    match /preferences/{userId} {
+      allow get: if isOwnerAccount()
+        && userId == request.auth.uid
+        && (resource == null || resource.data.ownerId == request.auth.uid);
+      allow list: if isOwnerAccount()
+        && resource.data.ownerId == request.auth.uid;
+      allow create: if isOwnerAccount()
+        && userId == request.auth.uid
+        && request.resource.data.ownerId == request.auth.uid
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time
+        && isValidUserPreferences(request.resource.data, userId);
+      allow update: if isOwnerAccount()
+        && userId == request.auth.uid
+        && resource.data.ownerId == request.auth.uid
+        && areImmutableFieldsUnchanged(['ownerId', 'createdAt'])
+        && request.resource.data.updatedAt == request.time
+        && isValidUserPreferences(request.resource.data, userId);
+      allow delete: if isOwnerAccount()
+        && userId == request.auth.uid
+        && resource.data.ownerId == request.auth.uid;
+    }
+  }
+}

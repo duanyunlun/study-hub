@@ -402,7 +402,7 @@
       <input type="search" id="search-input" class="search-input" placeholder="搜索资料标题、简介、分类或标签...">
     </div>
     <a class="hub-nav-link" href="./notes/"><span class="sync-dot" id="notes-sync-dot"></span>感悟集</a>
-    <button type="button" class="hub-nav-link" id="btn-notes-cfg">同步设置</button>
+    <button type="button" class="hub-nav-link" id="btn-notes-cfg">云端账号</button>
     <div class="theme-switch" id="theme-switch" role="group" aria-label="主题切换">
       <button type="button" class="theme-btn" data-theme="light">浅色</button>
       <button type="button" class="theme-btn" data-theme="dark">深色</button>
@@ -630,7 +630,7 @@
     if (!notesDotEl || !window.StudyNotesWidget) return;
     const on = window.StudyNotesWidget.isConfigured();
     notesDotEl.classList.toggle("on", on);
-    notesDotEl.title = on ? "已连接私有云端笔记库" : "未连接私有云端笔记库";
+    notesDotEl.title = on ? "已登录云端同步" : "未登录云端同步";
   }
   if (window.StudyNotesWidget) {
     updateNotesDot();
