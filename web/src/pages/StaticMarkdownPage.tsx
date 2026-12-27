@@ -1,18 +1,23 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type MouseEvent } from 'react';
+import { BacklinksPanel } from '../components/BacklinksPanel';
 import { useKnowledge } from '../context/KnowledgeContext';
 import { parseMarkdown } from '../lib/markdown';
+import type { KnowledgePack } from '../lib/types';
 
 interface StaticMarkdownPageProps {
+  pack?: KnowledgePack;
   search: string;
   navigate: (to: string) => void;
 }
 
-export function StaticMarkdownPage({ search, navigate }: StaticMarkdownPageProps) {
-  const { setNoteContext, recordRecentKey } = useKnowledge();
+export function StaticMarkdownPage({ pack, search, navigate }: StaticMarkdownPageProps) {
+  const { setNoteContext, recordRecentKey, linkRegistry, setCommandOpen } = useKnowledge();
   const params = useMemo(() => new URLSearchParams(search), [search]);
-  const rawSrc = (params.get('src') || '').trim();
-  const titleParam = (params.get('title') || '').trim();
-  const slugParam = (params.get('slug') || '').trim();
+  const rawSrc = pack
+    ? `/lib/${pack.slug}/${(pack.entryPath || 'content.md').replace(/^\/+/, '')}`
+    : (params.get('src') || '').trim();
+  const titleParam = pack ? pack.title : (params.get('title') || '').trim();
+  const slugParam = pack ? pack.slug : (params.get('slug') || '').trim();
 
   const [md, setMd] = useState('');
   const [loading, setLoading] = useState(true);
@@ -62,23 +67,50 @@ export function StaticMarkdownPage({ search, navigate }: StaticMarkdownPageProps
     };
   }, [validatedPath]);
 
-  const rendered = useMemo(() => parseMarkdown(md), [md]);
+  const rendered = useMemo(
+    () =>
+      parseMarkdown(md, {
+        resolveWikiLink: (target) => {
+          const hit = linkRegistry.resolve(target);
+          return hit ? { href: hit.url, title: hit.subtitle } : null;
+        }
+      }),
+    [md, linkRegistry]
+  );
+
   const displayTitle = titleParam || rendered.toc[0]?.text || 'Markdown 笔记';
+  const docKey = validatedPath ? 'md/' + (slugParam || validatedPath.rel.replace(/\.md$/i, '')) : '';
 
   useEffect(() => {
     if (!validatedPath) return;
     document.title = `${displayTitle} · 个人知识库`;
-    const docKey = 'md/' + (slugParam || validatedPath.rel.replace(/\.md$/i, ''));
     setNoteContext({
       docKey,
       title: displayTitle,
       topic: 'md',
-      topicTitle: '内置笔记',
-      url: `/read${search}`
+      topicTitle: pack ? pack.category : '内置指南',
+      url: pack ? `/kb/${encodeURIComponent(pack.slug)}` : `/read${search}`
     });
-    if (slugParam) recordRecentKey(`cat:${slugParam}`);
+    if (pack) recordRecentKey(`pack:${pack.slug}`);
+    else if (slugParam) recordRecentKey(`cat:${slugParam}`);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [displayTitle, slugParam, validatedPath?.rel, search, setNoteContext]);
+  }, [displayTitle, docKey, slugParam, validatedPath?.rel, search, pack?.slug, setNoteContext]);
+
+  const handleArticleClick = (e: MouseEvent<HTMLElement>) => {
+    const target = e.target as HTMLElement | null;
+    const spaLink = target?.closest('a[data-spa-href]') as HTMLAnchorElement | null;
+    if (spaLink) {
+      e.preventDefault();
+      const href = spaLink.getAttribute('data-spa-href');
+      if (href) navigate(href);
+      return;
+    }
+    const missing = target?.closest('[data-wiki-missing]') as HTMLElement | null;
+    if (missing) {
+      e.preventDefault();
+      setCommandOpen(true);
+    }
+  };
 
   return (
     <div style={{ flex: 1, display: 'flex', flexDirection: 'column' }}>
@@ -87,7 +119,7 @@ export function StaticMarkdownPage({ search, navigate }: StaticMarkdownPageProps
           <button type="button" className="back-link" onClick={() => navigate('/')}>
             ← 返回书架
           </button>
-          <span className="badge badge-markdown">内置笔记</span>
+          <span className="badge badge-markdown">{pack?.category || '内置指南'}</span>
           <strong style={{ fontSize: 14 }}>{displayTitle}</strong>
         </div>
       </div>
@@ -113,10 +145,19 @@ export function StaticMarkdownPage({ search, navigate }: StaticMarkdownPageProps
             )}
           </aside>
           <main className="article-scroll">
-            <article
-              className="article-wrap md-body"
-              dangerouslySetInnerHTML={{ __html: rendered.html }}
-            />
+            <div className="article-wrap">
+              <article
+                className="md-body"
+                onClick={handleArticleClick}
+                dangerouslySetInnerHTML={{ __html: rendered.html }}
+              />
+              <BacklinksPanel
+                docKey={docKey}
+                title={displayTitle}
+                bodyText={md}
+                navigate={navigate}
+              />
+            </div>
           </main>
         </div>
       )}

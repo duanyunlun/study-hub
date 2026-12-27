@@ -9,9 +9,36 @@
   ],
   "summary": "1997年至今小学一年级至高三跨版本 1,663 篇课文，含作者、全文白话译文、重点译注与背景说明（按年级按需加载）。",
   "type": "app",
+  "engine": "corpus",
   "entry": "./index.html",
+  "dataBase": "./data",
+  "corpus": {
+    "format": "curriculum-sharded",
+    "allGroupsLabel": "全部十二个年级",
+    "unitLabel": "篇/首",
+    "supplementLabel": "补充史料",
+    "supplementGroupName": "广东沿海版篇目",
+    "searchPlaceholder": "搜索篇名、作者、正文或译文…",
+    "authorFallback": "佚名",
+    "categories": [
+      ["ALL", "全部体裁"],
+      ["识字与蒙学韵文", "识字与蒙学韵文"],
+      ["现代文与白话小说", "现代文与白话小说"],
+      ["古诗词曲与古典戏曲", "古诗词曲与古典戏曲"],
+      ["文言文", "文言文"]
+    ],
+    "classicalCategories": ["古诗词曲与古典戏曲", "文言文"],
+    "centerPoetryCategories": ["古诗词曲与古典戏曲", "识字与蒙学韵文"],
+    "sections": {
+      "translation": "白话译文",
+      "gloss": "重点译注",
+      "glossModern": "词句注释",
+      "background": "作者与背景说明",
+      "empty": "本篇为现当代白话作品，暂未收录附加译注。"
+    }
+  },
   "stats": "1,663 篇/首",
-  "updated": "2026-12-20",
+  "updated": "2026-12-27",
   "pinned": true,
   "order": 1
 }

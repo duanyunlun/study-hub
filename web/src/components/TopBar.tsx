@@ -13,12 +13,13 @@ export function TopBar({ pathname, navigate }: TopBarProps) {
     theme,
     setTheme,
     setAccountModalOpen,
-    setCommandOpen
+    setCommandOpen,
+    setCreatePackModalOpen
   } = useKnowledge();
 
-  const isBookshelf = pathname === '/' || pathname.startsWith('/docs') || pathname.startsWith('/read');
-  const isYuwen = pathname.startsWith('/yuwen');
+  const isYuwen = pathname.startsWith('/yuwen') || pathname.startsWith('/kb/gd-yuwen');
   const isNotes = pathname.startsWith('/notes');
+  const isBookshelf = !isYuwen && !isNotes;
   const isOnline = Boolean(user && !accessDenied);
 
   return (
@@ -40,12 +41,12 @@ export function TopBar({ pathname, navigate }: TopBarProps) {
             className={`nav-tab${isBookshelf ? ' active' : ''}`}
             onClick={() => navigate('/')}
           >
-            书架
+            知识库
           </button>
           <button
             type="button"
             className={`nav-tab${isYuwen ? ' active' : ''}`}
-            onClick={() => navigate('/yuwen')}
+            onClick={() => navigate('/kb/gd-yuwen')}
           >
             语文全集
           </button>
@@ -77,11 +78,20 @@ export function TopBar({ pathname, navigate }: TopBarProps) {
 
           <button
             type="button"
+            className="hub-btn hub-btn-sm"
+            id="btn-new-pack-top"
+            onClick={() => setCreatePackModalOpen(true)}
+          >
+            + 知识库
+          </button>
+
+          <button
+            type="button"
             className="hub-btn hub-btn-primary hub-btn-sm"
             id="btn-new-doc-top"
             onClick={() => navigate('/docs/new')}
           >
-            + 新建笔记
+            + 笔记
           </button>
 
           <div className="theme-switch" role="group" aria-label="主题切换">

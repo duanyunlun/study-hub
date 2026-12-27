@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-21 20:25",
+  "generatedAt": "2026-12-27 04:48",
   "count": 2,
   "items": [
     {
@@ -14,28 +14,80 @@
         "K12"
       ],
       "type": "app",
-      "url": "./lib/gd-yuwen/index.html",
-      "updated": "2026-12-20",
+      "engine": "corpus",
+      "url": "/kb/gd-yuwen",
+      "updated": "2026-12-27",
       "pinned": true,
       "order": 1,
-      "stats": "1,663 篇/首"
+      "stats": "1,663 篇/首",
+      "entryPath": "index.html",
+      "dataBase": "/lib/gd-yuwen/data",
+      "corpus": {
+        "format": "curriculum-sharded",
+        "allGroupsLabel": "全部十二个年级",
+        "unitLabel": "篇/首",
+        "supplementLabel": "补充史料",
+        "supplementGroupName": "广东沿海版篇目",
+        "searchPlaceholder": "搜索篇名、作者、正文或译文…",
+        "authorFallback": "佚名",
+        "categories": [
+          [
+            "ALL",
+            "全部体裁"
+          ],
+          [
+            "识字与蒙学韵文",
+            "识字与蒙学韵文"
+          ],
+          [
+            "现代文与白话小说",
+            "现代文与白话小说"
+          ],
+          [
+            "古诗词曲与古典戏曲",
+            "古诗词曲与古典戏曲"
+          ],
+          [
+            "文言文",
+            "文言文"
+          ]
+        ],
+        "classicalCategories": [
+          "古诗词曲与古典戏曲",
+          "文言文"
+        ],
+        "centerPoetryCategories": [
+          "古诗词曲与古典戏曲",
+          "识字与蒙学韵文"
+        ],
+        "sections": {
+          "translation": "白话译文",
+          "gloss": "重点译注",
+          "glossModern": "词句注释",
+          "background": "作者与背景说明",
+          "empty": "本篇为现当代白话作品，暂未收录附加译注。"
+        }
+      }
     },
     {
       "slug": "example-note",
-      "title": "资料库接入速查笔记",
+      "title": "知识库接入与使用指南（v3.0）",
       "category": "使用指南",
-      "summary": "演示纯 Markdown 笔记如何零 HTML 接入书架，并附三种形态资料的新增步骤。",
+      "summary": "说明如何通过云端文集、静态精读语料、独立交互应用与双向引用持续扩展个人云端知识库。",
       "tags": [
-        "Markdown",
         "架构",
-        "指南"
+        "指南",
+        "Markdown",
+        "知识包"
       ],
       "type": "markdown",
-      "url": "./viewers/md/?src=../../lib/example-note/content.md&title=%E8%B5%84%E6%96%99%E5%BA%93%E6%8E%A5%E5%85%A5%E9%80%9F%E6%9F%A5%E7%AC%94%E8%AE%B0&slug=example-note",
-      "updated": "2026-12-20",
+      "engine": "markdown",
+      "url": "./viewers/md/?src=../../lib/example-note/content.md&title=%E7%9F%A5%E8%AF%86%E5%BA%93%E6%8E%A5%E5%85%A5%E4%B8%8E%E4%BD%BF%E7%94%A8%E6%8C%87%E5%8D%97%EF%BC%88v3.0%EF%BC%89&slug=example-note",
+      "updated": "2026-12-27",
       "pinned": false,
       "order": 10,
-      "stats": ""
+      "stats": "",
+      "entryPath": "content.md"
     }
   ]
 }

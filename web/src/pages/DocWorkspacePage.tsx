@@ -1,7 +1,9 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
+import { BacklinksPanel } from '../components/BacklinksPanel';
+import { WikiLinkPickerModal } from '../components/WikiLinkPickerModal';
 import { useKnowledge } from '../context/KnowledgeContext';
 import { formatUiError } from '../lib/firebase';
-import { countWords, downloadMarkdownFile, parseTags } from '../lib/helpers';
+import { clampOrder, countWords, downloadMarkdownFile, parseTags } from '../lib/helpers';
 import { parseMarkdown } from '../lib/markdown';
 
 interface DocWorkspacePageProps {
@@ -14,35 +16,53 @@ const DEFAULT_CATEGORIES = ['个人笔记', '读书摘要', '技术与编程', '
 export function DocWorkspacePage({ docId, navigate }: DocWorkspacePageProps) {
   const {
     docsMap,
+    collectionsList,
+    collectionsMap,
+    linkRegistry,
     createDoc,
     updateDocItem,
     deleteDocItem,
     recordRecentKey,
     setNoteContext,
+    setCommandOpen,
     pushToast
   } = useKnowledge();
 
   const isNew = docId === 'new';
   const existingDoc = !isNew ? docsMap[docId] : undefined;
+  const parentCollection = existingDoc?.collectionId
+    ? collectionsMap[existingDoc.collectionId]
+    : undefined;
 
   const [isEditing, setIsEditing] = useState(isNew);
   const [mobileTab, setMobileTab] = useState<'write' | 'preview'>('write');
   const [title, setTitle] = useState('');
   const [category, setCategory] = useState('个人笔记');
+  const [collectionId, setCollectionId] = useState('');
+  const [author, setAuthor] = useState('');
+  const [group, setGroup] = useState('');
+  const [source, setSource] = useState('');
+  const [order, setOrder] = useState('0');
   const [summary, setSummary] = useState('');
   const [tagsInput, setTagsInput] = useState('');
   const [content, setContent] = useState('');
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [linkPickerOpen, setLinkPickerOpen] = useState(false);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
 
-  // Sync form fields when switching docs
   useEffect(() => {
     setConfirmDelete(false);
     if (isNew) {
       setIsEditing(true);
       setTitle('');
       setCategory('个人笔记');
+      setCollectionId('');
+      setAuthor('');
+      setGroup('');
+      setSource('');
+      setOrder('0');
       setSummary('');
       setTagsInput('');
       setContent('');
@@ -56,29 +76,79 @@ export function DocWorkspacePage({ docId, navigate }: DocWorkspacePageProps) {
       setIsEditing(false);
       setTitle(existingDoc.title);
       setCategory(existingDoc.category);
+      setCollectionId(existingDoc.collectionId || '');
+      setAuthor(existingDoc.author || '');
+      setGroup(existingDoc.group || '');
+      setSource(existingDoc.source || '');
+      setOrder(String(existingDoc.order ?? 0));
       setSummary(existingDoc.summary);
       setTagsInput(existingDoc.tags.join(' '));
       setContent(existingDoc.content);
       setDirty(false);
       document.title = `${existingDoc.title} · 个人知识库`;
       recordRecentKey(`doc:${existingDoc.id}`);
+      const col = existingDoc.collectionId ? collectionsMap[existingDoc.collectionId] : undefined;
       setNoteContext({
         docKey: `kb/${existingDoc.id}`,
         title: existingDoc.title,
-        topic: 'kb',
-        topicTitle: existingDoc.category,
-        url: `/docs/${existingDoc.id}`
+        topic: col ? col.id : 'kb',
+        topicTitle: col ? col.title : existingDoc.category,
+        author: existingDoc.author || '',
+        url: col ? `/kb/${col.id}?item=${encodeURIComponent(existingDoc.id)}` : `/docs/${existingDoc.id}`
       });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [docId, Boolean(existingDoc)]);
 
   const rendered = useMemo(
-    () => parseMarkdown(isEditing ? content : existingDoc?.content || ''),
+    () =>
+      parseMarkdown(isEditing ? content : existingDoc?.content || '', {
+        resolveWikiLink: (target) => {
+          const hit = linkRegistry.resolve(target);
+          return hit ? { href: hit.url, title: hit.subtitle } : null;
+        }
+      }),
+    [isEditing, content, existingDoc?.content, linkRegistry]
+  );
+
+  const liveWords = useMemo(
+    () => countWords(isEditing ? content : existingDoc?.content || ''),
     [isEditing, content, existingDoc?.content]
   );
 
-  const liveWords = useMemo(() => countWords(isEditing ? content : existingDoc?.content || ''), [isEditing, content, existingDoc?.content]);
+  const insertWikiToken = (token: string) => {
+    const el = textareaRef.current;
+    if (!el) {
+      setContent((prev) => (prev ? `${prev} ${token}` : token));
+      setDirty(true);
+      return;
+    }
+    const start = el.selectionStart ?? content.length;
+    const end = el.selectionEnd ?? start;
+    const next = content.slice(0, start) + token + content.slice(end);
+    setContent(next);
+    setDirty(true);
+    window.setTimeout(() => {
+      el.focus();
+      el.setSelectionRange(start + token.length, start + token.length);
+    }, 10);
+  };
+
+  const handleArticleClick = (e: MouseEvent<HTMLElement>) => {
+    const target = e.target as HTMLElement | null;
+    const spaLink = target?.closest('a[data-spa-href]') as HTMLAnchorElement | null;
+    if (spaLink) {
+      e.preventDefault();
+      const href = spaLink.getAttribute('data-spa-href');
+      if (href) navigate(href);
+      return;
+    }
+    const missing = target?.closest('[data-wiki-missing]') as HTMLElement | null;
+    if (missing) {
+      e.preventDefault();
+      setCommandOpen(true);
+    }
+  };
 
   const handleSave = async () => {
     if (saving) return;
@@ -86,25 +156,29 @@ export function DocWorkspacePage({ docId, navigate }: DocWorkspacePageProps) {
     const cleanCategory = category.trim() || '个人笔记';
     setSaving(true);
     try {
+      const common = {
+        collectionId,
+        title: cleanTitle,
+        category: cleanCategory,
+        author: author.trim(),
+        group: group.trim(),
+        source: source.trim(),
+        order: clampOrder(order, 0),
+        summary: summary.trim(),
+        tags: parseTags(tagsInput),
+        content
+      };
       if (isNew) {
-        const created = await createDoc({
-          title: cleanTitle,
-          category: cleanCategory,
-          summary: summary.trim(),
-          tags: parseTags(tagsInput),
-          content
-        });
+        const created = await createDoc(common);
         setDirty(false);
         pushToast('笔记已创建并保存至云端', 'ok');
-        navigate(`/docs/${created.id}`, true);
+        if (created.collectionId) {
+          navigate(`/kb/${created.collectionId}?item=${encodeURIComponent(created.id)}`, true);
+        } else {
+          navigate(`/docs/${created.id}`, true);
+        }
       } else if (existingDoc) {
-        await updateDocItem(existingDoc.id, {
-          title: cleanTitle,
-          category: cleanCategory,
-          summary: summary.trim(),
-          tags: parseTags(tagsInput),
-          content
-        });
+        await updateDocItem(existingDoc.id, common);
         setDirty(false);
         setIsEditing(false);
         pushToast('已保存修改', 'ok');
@@ -126,7 +200,7 @@ export function DocWorkspacePage({ docId, navigate }: DocWorkspacePageProps) {
     try {
       await deleteDocItem(existingDoc.id);
       pushToast('笔记已删除', 'info');
-      navigate('/');
+      navigate(parentCollection ? `/kb/${parentCollection.id}` : '/');
     } catch (err) {
       pushToast('删除失败：' + formatUiError(err), 'err');
       setSaving(false);
@@ -161,6 +235,15 @@ export function DocWorkspacePage({ docId, navigate }: DocWorkspacePageProps) {
           <button type="button" className="back-link" onClick={() => navigate('/')}>
             ← 返回书架
           </button>
+          {parentCollection && (
+            <button
+              type="button"
+              className="back-link"
+              onClick={() => navigate(`/kb/${parentCollection.id}?item=${encodeURIComponent(existingDoc!.id)}`)}
+            >
+              / 《{parentCollection.title}》
+            </button>
+          )}
           <span className={`doc-status${dirty ? ' warn' : ' ok'}`}>
             {saving
               ? '正在保存…'
@@ -225,6 +308,13 @@ export function DocWorkspacePage({ docId, navigate }: DocWorkspacePageProps) {
 
           {isEditing && (
             <>
+              <button
+                type="button"
+                className="hub-btn hub-btn-sm"
+                onClick={() => setLinkPickerOpen(true)}
+              >
+                [[ 插入引用
+              </button>
               {!isNew && (
                 <button
                   type="button"
@@ -233,6 +323,11 @@ export function DocWorkspacePage({ docId, navigate }: DocWorkspacePageProps) {
                     if (existingDoc) {
                       setTitle(existingDoc.title);
                       setCategory(existingDoc.category);
+                      setCollectionId(existingDoc.collectionId || '');
+                      setAuthor(existingDoc.author || '');
+                      setGroup(existingDoc.group || '');
+                      setSource(existingDoc.source || '');
+                      setOrder(String(existingDoc.order ?? 0));
                       setSummary(existingDoc.summary);
                       setTagsInput(existingDoc.tags.join(' '));
                       setContent(existingDoc.content);
@@ -271,6 +366,57 @@ export function DocWorkspacePage({ docId, navigate }: DocWorkspacePageProps) {
                 setDirty(true);
               }}
             />
+            <div className="editor-meta-grid-4">
+              <select
+                className="select-input"
+                aria-label="所属知识库"
+                value={collectionId}
+                onChange={(e) => {
+                  setCollectionId(e.target.value);
+                  setDirty(true);
+                }}
+              >
+                <option value="">独立笔记（不归属文集）</option>
+                {collectionsList.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    文集：《{c.title}》
+                  </option>
+                ))}
+              </select>
+              <input
+                type="text"
+                className="text-input"
+                placeholder="作者（可选）"
+                value={author}
+                maxLength={160}
+                onChange={(e) => {
+                  setAuthor(e.target.value);
+                  setDirty(true);
+                }}
+              />
+              <input
+                type="text"
+                className="text-input"
+                placeholder="分组 / 章节（可选）"
+                value={group}
+                maxLength={100}
+                onChange={(e) => {
+                  setGroup(e.target.value);
+                  setDirty(true);
+                }}
+              />
+              <input
+                type="text"
+                className="text-input"
+                placeholder="出处 / 年代（可选）"
+                value={source}
+                maxLength={200}
+                onChange={(e) => {
+                  setSource(e.target.value);
+                  setDirty(true);
+                }}
+              />
+            </div>
             <div className="editor-meta-grid">
               <input
                 type="text"
@@ -332,8 +478,9 @@ export function DocWorkspacePage({ docId, navigate }: DocWorkspacePageProps) {
 
           <div className={`editor-panes mode-${mobileTab}`}>
             <textarea
+              ref={textareaRef}
               className="editor-textarea"
-              placeholder="# 开始书写 Markdown 笔记…&#10;&#10;支持标题、表格、代码块、引用与列表。按 Ctrl+S 保存至云端。"
+              placeholder="# 开始书写 Markdown 笔记…&#10;&#10;支持标题、表格、代码块、引用、列表以及 [[双向引用]]。按 Ctrl+S 保存至云端。"
               value={content}
               onChange={(e) => {
                 setContent(e.target.value);
@@ -344,6 +491,7 @@ export function DocWorkspacePage({ docId, navigate }: DocWorkspacePageProps) {
               <div className="editor-preview-label">实时预览</div>
               <article
                 className="md-body"
+                onClick={handleArticleClick}
                 dangerouslySetInnerHTML={{
                   __html: rendered.html || '<p style="color:var(--text-muted)">预览区域会随输入实时更新…</p>'
                 }}
@@ -370,8 +518,9 @@ export function DocWorkspacePage({ docId, navigate }: DocWorkspacePageProps) {
             <div className="article-wrap">
               <header className="doc-meta-header">
                 <div className="badges">
-                  <span className="badge badge-cloud">云端笔记</span>
+                  <span className="badge badge-cloud">{parentCollection ? `文集 · ${parentCollection.title}` : '单篇笔记'}</span>
                   <span className="badge badge-cat">{existingDoc?.category}</span>
+                  {existingDoc?.author && <span className="badge badge-star">{existingDoc.author}</span>}
                   {existingDoc?.status === 'archived' && <span className="badge badge-archived">已归档</span>}
                 </div>
                 <h1>{existingDoc?.title}</h1>
@@ -379,6 +528,7 @@ export function DocWorkspacePage({ docId, navigate }: DocWorkspacePageProps) {
                   <span>创建：{existingDoc?.createdAtDisplay}</span>
                   <span>更新：{existingDoc?.updatedAtDisplay}</span>
                   <span>{existingDoc?.wordCount} 字</span>
+                  {existingDoc?.source && <span>出处：{existingDoc.source}</span>}
                 </div>
                 {existingDoc?.summary && (
                   <p className="doc-summary-quote">{existingDoc.summary}</p>
@@ -387,14 +537,30 @@ export function DocWorkspacePage({ docId, navigate }: DocWorkspacePageProps) {
 
               <article
                 className="md-body"
+                onClick={handleArticleClick}
                 dangerouslySetInnerHTML={{
                   __html: rendered.html || '<p style="color:var(--text-muted)">正文为空，点击右上角「编辑正文」开始编写。</p>'
                 }}
               />
+
+              {existingDoc && (
+                <BacklinksPanel
+                  docKey={`kb/${existingDoc.id}`}
+                  title={existingDoc.title}
+                  bodyText={existingDoc.content}
+                  navigate={navigate}
+                />
+              )}
             </div>
           </main>
         </div>
       )}
+
+      <WikiLinkPickerModal
+        open={linkPickerOpen}
+        onClose={() => setLinkPickerOpen(false)}
+        onPick={(token) => insertWikiToken(token)}
+      />
     </div>
   );
 }

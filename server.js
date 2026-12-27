@@ -73,6 +73,7 @@ function setSecurityHeaders(res) {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
   res.setHeader('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
+  res.setHeader('X-Frame-Options', 'SAMEORIGIN');
 }
 
 function sendText(res, status, message, method, extraHeaders) {
@@ -337,10 +338,10 @@ function serveFile(req, res, absPath, options) {
 
 function isSpaRoute(pathname) {
   const clean = pathname.replace(/\/+$/, '') || '/';
-  if (clean === '/' || clean === '/yuwen' || clean === '/notes' || clean === '/read' || clean === '/docs') {
+  if (clean === '/' || clean === '/yuwen' || clean === '/notes' || clean === '/read' || clean === '/docs' || clean === '/kb') {
     return true;
   }
-  if (clean.startsWith('/docs/')) {
+  if (clean.startsWith('/docs/') || clean.startsWith('/kb/')) {
     return !/\.[A-Za-z0-9]{1,8}$/.test(clean);
   }
   return false;
@@ -522,7 +523,7 @@ async function handleRequest(req, res) {
   const norm = resolvedRoot.normalized;
   if (norm === '/lib/gd-yuwen' || norm === '/lib/gd-yuwen/' || norm === '/lib/gd-yuwen/index.html') {
     setSecurityHeaders(res);
-    res.writeHead(302, { Location: '/yuwen' + parsedUrl.search, 'Cache-Control': 'private, no-store', Vary: 'Cookie' });
+    res.writeHead(302, { Location: '/kb/gd-yuwen' + parsedUrl.search, 'Cache-Control': 'private, no-store', Vary: 'Cookie' });
     res.end();
     return;
   }
@@ -546,9 +547,14 @@ async function handleRequest(req, res) {
     return;
   }
 
-  // Catalog, LICENSE, and static corpus files under /lib/*
+  // Catalog, LICENSE, authenticated embed bridge, and static corpus files under /lib/*
   if (norm === '/catalog.json' || norm === '/LICENSE') {
     serveFile(req, res, resolvedRoot.absPath, { cacheControl: 'private, no-store' });
+    return;
+  }
+
+  if (norm === '/shared/embed-bridge.js') {
+    serveFile(req, res, resolvedRoot.absPath, { cacheControl: 'private, no-cache' });
     return;
   }
 

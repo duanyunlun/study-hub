@@ -1,30 +1,39 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
-import { useKnowledge } from '../context/KnowledgeContext';
+import { useKnowledge, type SaveDocInput } from '../context/KnowledgeContext';
 import { formatUiError } from '../lib/firebase';
-import { resolveInternalRoute } from '../lib/helpers';
-import type { CatalogItem, KnowledgeDoc } from '../lib/types';
+import { parseFrontmatterMarkdown } from '../lib/helpers';
+import type { KnowledgeDoc, KnowledgePack, PackEngine } from '../lib/types';
 
 interface BookshelfPageProps {
   navigate: (to: string) => void;
 }
 
-type SourceFilter = 'ALL' | 'CLOUD' | 'CATALOG' | 'FAV' | 'ARCHIVED';
+type SourceFilter = 'ALL' | 'PACKS' | 'DOCS' | 'FAV' | 'ARCHIVED';
 
-const TYPE_LABELS: Record<CatalogItem['type'], string> = {
-  app: '专题应用',
-  markdown: '内置笔记',
-  external: '外部资料'
-};
+function packBadgeInfo(pack: KnowledgePack): { label: string; cls: string } {
+  if (pack.source === 'cloud') return { label: '云端文集', cls: 'badge-cloud' };
+  const map: Record<PackEngine, { label: string; cls: string }> = {
+    corpus: { label: '精读语料', cls: 'badge-star' },
+    anthology: { label: '静态文集', cls: 'badge-app' },
+    markdown: { label: '内置指南', cls: 'badge-markdown' },
+    embed: { label: '交互应用', cls: 'badge-app' },
+    external: { label: '外部资料', cls: 'badge-external' }
+  };
+  return map[pack.engine] || { label: pack.engine, cls: 'badge-app' };
+}
 
 export function BookshelfPage({ navigate }: BookshelfPageProps) {
   const {
     docsList,
     docsMap,
-    catalog,
+    packs,
+    packsMap,
     prefs,
     setNoteContext,
-    createDoc,
+    setCreatePackModalOpen,
+    batchCreateDocs,
     updateDocItem,
+    updateCollection,
     togglePinCatalogSlug,
     recordRecentKey,
     pushToast
@@ -48,16 +57,21 @@ export function BookshelfPage({ navigate }: BookshelfPageProps) {
     });
   }, [setNoteContext]);
 
+  const standaloneDocs = useMemo(
+    () => docsList.filter((d) => !d.collectionId),
+    [docsList]
+  );
+
   const categories = useMemo(() => {
     const set = new Set<string>();
-    docsList.forEach((d) => {
+    packs.forEach((p) => {
+      if (p.status !== 'archived' && p.category) set.add(p.category);
+    });
+    standaloneDocs.forEach((d) => {
       if (d.status !== 'archived' && d.category) set.add(d.category);
     });
-    catalog.forEach((c) => {
-      if (c.category) set.add(c.category);
-    });
     return Array.from(set);
-  }, [docsList, catalog]);
+  }, [packs, standaloneDocs]);
 
   const recentEntries = useMemo(() => {
     const items: Array<{ key: string; label: string; path: string }> = [];
@@ -65,27 +79,34 @@ export function BookshelfPage({ navigate }: BookshelfPageProps) {
 
     prefs.recentKeys.forEach((rk) => {
       if (seen.has(rk)) return;
-      if (rk.startsWith('doc:')) {
+      if (rk.startsWith('pack:')) {
+        const slug = rk.slice(5);
+        const pack = packsMap[slug];
+        if (pack && pack.engine !== 'external') {
+          seen.add(rk);
+          items.push({ key: rk, label: pack.title, path: pack.url });
+        }
+      } else if (rk.startsWith('doc:')) {
         const id = rk.slice(4);
         const doc = docsMap[id];
         if (doc) {
           seen.add(rk);
-          items.push({ key: rk, label: doc.title, path: `/docs/${doc.id}` });
+          const path = doc.collectionId
+            ? `/kb/${doc.collectionId}?item=${encodeURIComponent(doc.id)}`
+            : `/docs/${doc.id}`;
+          items.push({ key: rk, label: doc.title, path });
         }
       } else if (rk.startsWith('cat:')) {
         const slug = rk.slice(4);
-        const cat = catalog.find((c) => c.slug === slug);
-        if (cat) {
-          const target = resolveInternalRoute(cat.url);
-          if (target && !target.external) {
-            seen.add(rk);
-            items.push({ key: rk, label: cat.title, path: target.path });
-          }
+        const pack = packsMap[slug];
+        if (pack && pack.engine !== 'external') {
+          seen.add(rk);
+          items.push({ key: rk, label: pack.title, path: pack.url });
         }
       } else if (rk.startsWith('yuwen:')) {
         const uid = rk.slice(6);
         seen.add(rk);
-        items.push({ key: rk, label: '继续阅读语文课文', path: `/yuwen?uid=${encodeURIComponent(uid)}` });
+        items.push({ key: rk, label: '继续阅读语文课文', path: `/kb/gd-yuwen?uid=${encodeURIComponent(uid)}` });
       }
     });
 
@@ -93,17 +114,38 @@ export function BookshelfPage({ navigate }: BookshelfPageProps) {
       items.push({
         key: 'yuwen:' + prefs.lastYuwenUid,
         label: '继续阅读语文课文',
-        path: `/yuwen?uid=${encodeURIComponent(prefs.lastYuwenUid)}`
+        path: `/kb/gd-yuwen?uid=${encodeURIComponent(prefs.lastYuwenUid)}`
       });
     }
     return items.slice(0, 6);
-  }, [prefs.recentKeys, prefs.lastYuwenUid, docsMap, catalog]);
+  }, [prefs.recentKeys, prefs.lastYuwenUid, packsMap, docsMap]);
 
   const kw = keyword.trim().toLowerCase();
 
+  const filteredPacks = useMemo<KnowledgePack[]>(() => {
+    if (sourceFilter === 'DOCS') return [];
+    return packs.filter((p) => {
+      if (sourceFilter === 'ARCHIVED') {
+        if (p.status !== 'archived') return false;
+      } else if (p.status === 'archived') {
+        return false;
+      }
+      if (sourceFilter === 'FAV' && !p.pinned) return false;
+      if (selectedCat !== 'ALL' && p.category !== selectedCat) return false;
+      if (activeTag && !p.tags.includes(activeTag)) return false;
+      if (kw) {
+        const hay = [p.title, p.summary, p.category, p.defaultAuthor || '', p.tags.join(' ')]
+          .join(' ')
+          .toLowerCase();
+        if (!hay.includes(kw)) return false;
+      }
+      return true;
+    });
+  }, [packs, sourceFilter, selectedCat, activeTag, kw]);
+
   const filteredDocs = useMemo<KnowledgeDoc[]>(() => {
-    if (sourceFilter === 'CATALOG') return [];
-    return docsList.filter((d) => {
+    if (sourceFilter === 'PACKS') return [];
+    return standaloneDocs.filter((d) => {
       if (sourceFilter === 'ARCHIVED') {
         if (d.status !== 'archived') return false;
       } else if (d.status === 'archived') {
@@ -113,81 +155,77 @@ export function BookshelfPage({ navigate }: BookshelfPageProps) {
       if (selectedCat !== 'ALL' && d.category !== selectedCat) return false;
       if (activeTag && !d.tags.includes(activeTag)) return false;
       if (kw) {
-        const hay = [d.title, d.summary, d.category, d.tags.join(' '), d.content.slice(0, 800)]
+        const hay = [d.title, d.author, d.summary, d.category, d.tags.join(' '), d.content.slice(0, 800)]
           .join(' ')
           .toLowerCase();
         if (!hay.includes(kw)) return false;
       }
       return true;
     });
-  }, [docsList, sourceFilter, selectedCat, activeTag, kw]);
+  }, [standaloneDocs, sourceFilter, selectedCat, activeTag, kw]);
 
-  const filteredCatalog = useMemo<CatalogItem[]>(() => {
-    if (sourceFilter === 'CLOUD' || sourceFilter === 'ARCHIVED') return [];
-    return catalog.filter((it) => {
-      const isFav = prefs.pinnedSlugs.includes(it.slug);
-      if (sourceFilter === 'FAV' && !isFav) return false;
-      if (selectedCat !== 'ALL' && it.category !== selectedCat) return false;
-      if (activeTag && !(it.tags || []).includes(activeTag)) return false;
-      if (kw) {
-        const hay = [it.title, it.summary, it.category, (it.tags || []).join(' ')]
-          .join(' ')
-          .toLowerCase();
-        if (!hay.includes(kw)) return false;
-      }
-      return true;
-    });
-  }, [catalog, prefs.pinnedSlugs, sourceFilter, selectedCat, activeTag, kw]);
-
-  const totalShown = filteredDocs.length + filteredCatalog.length;
+  const totalShown = filteredPacks.length + filteredDocs.length;
 
   const handleImportMarkdown = async (e: ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
-    if (!file) return;
+    const files = e.target.files;
+    if (!files || files.length === 0) return;
     setImporting(true);
     try {
-      const text = await file.text();
-      const normalized = text.replace(/\r\n/g, '\n');
-      const h1Match = normalized.match(/^#\s+(.+?)\s*$/m);
-      const baseName = file.name.replace(/\.(md|markdown|txt)$/i, '');
-      const title = (h1Match ? h1Match[1].trim() : baseName).slice(0, 200);
-      const created = await createDoc({
-        title,
-        category: '导入笔记',
-        summary: '',
-        tags: ['Markdown'],
-        content: normalized
-      });
-      recordRecentKey(`doc:${created.id}`);
-      pushToast(`已导入《${created.title}》`, 'ok');
-      navigate(`/docs/${created.id}`);
+      const inputs: SaveDocInput[] = [];
+      for (const file of Array.from(files)) {
+        const text = await file.text();
+        const baseName = file.name.replace(/\.(md|markdown|txt)$/i, '');
+        const parsed = parseFrontmatterMarkdown(text, baseName, { category: '导入笔记' });
+        inputs.push({
+          collectionId: '',
+          title: parsed.title,
+          category: parsed.category || '导入笔记',
+          author: parsed.author,
+          group: parsed.group,
+          source: parsed.source,
+          summary: parsed.summary,
+          tags: parsed.tags.length > 0 ? parsed.tags : ['Markdown'],
+          order: parsed.order,
+          content: parsed.content
+        });
+      }
+      const created = await batchCreateDocs(inputs);
+      if (created.length === 1) {
+        recordRecentKey(`doc:${created[0].id}`);
+        pushToast(`已导入《${created[0].title}》`, 'ok');
+        navigate(`/docs/${created[0].id}`);
+      } else {
+        pushToast(`已导入 ${created.length} 篇独立笔记`, 'ok');
+      }
     } catch (err) {
       pushToast('导入失败：' + formatUiError(err), 'err');
     } finally {
       setImporting(false);
+      e.target.value = '';
     }
   };
 
-  const openCatalogItem = (it: CatalogItem) => {
-    recordRecentKey(`cat:${it.slug}`);
-    const target = resolveInternalRoute(it.url);
-    if (!target) return;
-    if (target.external) window.open(target.path, '_blank', 'noopener,noreferrer');
-    else navigate(target.path);
+  const openPack = (pack: KnowledgePack) => {
+    recordRecentKey(`pack:${pack.slug}`);
+    if (pack.engine === 'external') {
+      window.open(pack.url, '_blank', 'noopener,noreferrer');
+      return;
+    }
+    navigate(pack.url);
   };
 
   return (
     <main className="page-main">
       <div className="page-head">
         <div className="page-head-title">
-          <h1>我的书架</h1>
-          <p>统一管理在线 Markdown 笔记、内置专题资料与跨设备阅读进度</p>
+          <h1>个人知识库</h1>
+          <p>统一微内核管理精读语料、作者文集、交互专题与双向引用笔记</p>
         </div>
         <div className="page-head-actions">
           <input
             ref={fileInputRef}
             type="file"
+            multiple
             accept=".md,.markdown,.txt,text/markdown,text/plain"
             style={{ display: 'none' }}
             onChange={(e) => void handleImportMarkdown(e)}
@@ -202,10 +240,18 @@ export function BookshelfPage({ navigate }: BookshelfPageProps) {
           </button>
           <button
             type="button"
-            className="hub-btn hub-btn-primary hub-btn-sm"
+            className="hub-btn hub-btn-sm"
             onClick={() => navigate('/docs/new')}
           >
-            + 新建云端笔记
+            + 新建单篇
+          </button>
+          <button
+            type="button"
+            className="hub-btn hub-btn-primary hub-btn-sm"
+            id="btn-new-pack-shelf"
+            onClick={() => setCreatePackModalOpen(true)}
+          >
+            + 新建知识库
           </button>
         </div>
       </div>
@@ -232,7 +278,7 @@ export function BookshelfPage({ navigate }: BookshelfPageProps) {
         <input
           type="search"
           className="text-input search-box"
-          placeholder="筛选书架标题、简介、正文片段或标签…"
+          placeholder="筛选知识库合集、作者、笔记标题、正文片段或标签…"
           value={keyword}
           onChange={(e) => setKeyword(e.target.value)}
         />
@@ -241,8 +287,8 @@ export function BookshelfPage({ navigate }: BookshelfPageProps) {
       <div className="filter-bar">
         {([
           ['ALL', '全部'],
-          ['CLOUD', '云端笔记'],
-          ['CATALOG', '内置专题'],
+          ['PACKS', '知识库合集'],
+          ['DOCS', '单篇笔记'],
           ['FAV', '仅看收藏'],
           ['ARCHIVED', '已归档']
         ] as Array<[SourceFilter, string]>).map(([val, label]) => (
@@ -297,9 +343,9 @@ export function BookshelfPage({ navigate }: BookshelfPageProps) {
           <div className="empty-box">
             <p>
               {sourceFilter === 'ARCHIVED'
-                ? '目前没有已归档的笔记。'
-                : sourceFilter === 'CLOUD' && docsList.length === 0
-                  ? '还没有云端笔记，点击右上角「新建云端笔记」或「导入 .md」开始记录。'
+                ? '目前没有已归档的知识库或笔记。'
+                : sourceFilter === 'DOCS' && standaloneDocs.length === 0
+                  ? '还没有独立单篇笔记，点击「+ 新建单篇」或「导入 .md」开始记录。'
                   : '没有找到符合当前筛选条件的资料。'}
             </p>
             {(activeTag || keyword || selectedCat !== 'ALL') && (
@@ -318,12 +364,72 @@ export function BookshelfPage({ navigate }: BookshelfPageProps) {
           </div>
         ) : (
           <>
+            {filteredPacks.map((pack) => {
+              const badge = packBadgeInfo(pack);
+              return (
+                <article key={`${pack.source}:${pack.id}`} className="card">
+                  <div className="card-top">
+                    <div className="badges">
+                      <span className={`badge ${badge.cls}`}>{badge.label}</span>
+                      <span className="badge badge-cat">{pack.category}</span>
+                      {pack.status === 'archived' && <span className="badge badge-archived">已归档</span>}
+                    </div>
+                    <button
+                      type="button"
+                      className={`fav-btn${pack.pinned ? ' is-fav' : ''}`}
+                      title={pack.pinned ? '取消收藏' : '置顶收藏'}
+                      aria-label="收藏"
+                      onClick={() => {
+                        if (pack.source === 'cloud') {
+                          void updateCollection(pack.id, { pinned: !pack.pinned });
+                        } else {
+                          void togglePinCatalogSlug(pack.slug);
+                        }
+                      }}
+                    >
+                      {pack.pinned ? '★' : '☆'}
+                    </button>
+                  </div>
+
+                  <button
+                    type="button"
+                    className="card-title-btn"
+                    onClick={() => openPack(pack)}
+                  >
+                    {pack.title}
+                    {pack.engine === 'external' ? ' ↗' : ''}
+                  </button>
+
+                  <p className="card-summary">{pack.summary || '点击进入浏览或管理内容。'}</p>
+
+                  <div className="card-foot">
+                    <div className="tag-list">
+                      {pack.tags.map((t) => (
+                        <button
+                          key={t}
+                          type="button"
+                          className="tag-btn"
+                          onClick={() => setActiveTag((cur) => (cur === t ? '' : t))}
+                        >
+                          #{t}
+                        </button>
+                      ))}
+                    </div>
+                    <span className="card-meta">
+                      {[pack.stats, pack.updated].filter(Boolean).join(' · ')}
+                    </span>
+                  </div>
+                </article>
+              );
+            })}
+
             {filteredDocs.map((d) => (
               <article key={d.id} className="card">
                 <div className="card-top">
                   <div className="badges">
-                    <span className="badge badge-cloud">云端笔记</span>
+                    <span className="badge badge-cloud">单篇笔记</span>
                     <span className="badge badge-cat">{d.category}</span>
+                    {d.author && <span className="badge badge-star">{d.author}</span>}
                     {d.status === 'archived' && <span className="badge badge-archived">已归档</span>}
                   </div>
                   <button
@@ -369,70 +475,12 @@ export function BookshelfPage({ navigate }: BookshelfPageProps) {
                 </div>
               </article>
             ))}
-
-            {filteredCatalog.map((it) => {
-              const isFav = prefs.pinnedSlugs.includes(it.slug);
-              const badgeCls =
-                it.type === 'app'
-                  ? 'badge-app'
-                  : it.type === 'markdown'
-                    ? 'badge-markdown'
-                    : 'badge-external';
-              return (
-                <article key={it.slug} className="card">
-                  <div className="card-top">
-                    <div className="badges">
-                      <span className="badge badge-cat">{it.category}</span>
-                      <span className={`badge ${badgeCls}`}>{TYPE_LABELS[it.type] || it.type}</span>
-                    </div>
-                    <button
-                      type="button"
-                      className={`fav-btn${isFav ? ' is-fav' : ''}`}
-                      title={isFav ? '取消收藏' : '收藏置顶'}
-                      aria-label="收藏"
-                      onClick={() => void togglePinCatalogSlug(it.slug)}
-                    >
-                      {isFav ? '★' : '☆'}
-                    </button>
-                  </div>
-
-                  <button
-                    type="button"
-                    className="card-title-btn"
-                    onClick={() => openCatalogItem(it)}
-                  >
-                    {it.title}
-                    {it.type === 'external' ? ' ↗' : ''}
-                  </button>
-
-                  <p className="card-summary">{it.summary || '点击打开阅读。'}</p>
-
-                  <div className="card-foot">
-                    <div className="tag-list">
-                      {(it.tags || []).map((t) => (
-                        <button
-                          key={t}
-                          type="button"
-                          className="tag-btn"
-                          onClick={() => setActiveTag((cur) => (cur === t ? '' : t))}
-                        >
-                          #{t}
-                        </button>
-                      ))}
-                    </div>
-                    <span className="card-meta">
-                      {[it.stats, it.updated].filter(Boolean).join(' · ')}
-                    </span>
-                  </div>
-                </article>
-              );
-            })}
           </>
         )}
       </section>
 
       <footer className="app-footer" style={{ marginTop: 36 }}>
-        仅供个人学习与资料整理 · 私有空间访问受限
+        统一微内核 + 可插拔知识包 · 仅限本人私有访问
       </footer>
     </main>
   );

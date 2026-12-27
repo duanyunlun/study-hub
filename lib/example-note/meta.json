@@ -1,10 +1,11 @@
 {
-  "title": "资料库接入速查笔记",
+  "title": "知识库接入与使用指南（v3.0）",
   "category": "使用指南",
-  "tags": ["Markdown", "架构", "指南"],
-  "summary": "演示纯 Markdown 笔记如何零 HTML 接入书架，并附三种形态资料的新增步骤。",
+  "tags": ["架构", "指南", "Markdown", "知识包"],
+  "summary": "说明如何通过云端文集、静态精读语料、独立交互应用与双向引用持续扩展个人云端知识库。",
   "type": "markdown",
+  "engine": "markdown",
   "entry": "./content.md",
-  "updated": "2026-12-20",
+  "updated": "2026-12-27",
   "order": 10
 }

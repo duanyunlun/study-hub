@@ -1916,11 +1916,426 @@ body {
   .snw-drawer { width: 100vw; }
 }
 
+/* ---------- v3.0 Micro-Kernel & Pluggable Knowledge Packs ---------- */
+.editor-meta-grid-4 {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.anthology-shell,
+.embed-shell {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: calc(100vh - var(--topbar-h));
+}
+
+.embed-child-title {
+  font-size: 13px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 340px;
+}
+
+.embed-frame {
+  flex: 1;
+  width: 100%;
+  min-height: calc(100vh - var(--topbar-h) - 52px);
+  border: none;
+  background: var(--bg);
+}
+
+.anthology-body {
+  flex: 1;
+  display: grid;
+  grid-template-columns: 280px minmax(0, 1fr);
+  min-height: 0;
+  height: calc(100vh - var(--topbar-h) - 52px);
+}
+
+.anthology-sidebar {
+  background: var(--surface-soft);
+  border-right: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.anthology-filter {
+  padding: 10px 10px 8px;
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.anthology-selects {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+  gap: 6px;
+}
+
+.anthology-list {
+  flex: 1;
+  overflow-y: auto;
+  min-height: 0;
+}
+
+.anthology-stage {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.anthology-stage .article-scroll {
+  height: 100%;
+  overflow-y: auto;
+}
+
+.anthology-edit-top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.anthology-edit-top .editor-title-input {
+  flex: 1;
+  min-width: 0;
+}
+
+.anthology-article-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+/* Wikilinks & Backlinks */
+.wiki-link {
+  display: inline;
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: var(--primary-bg);
+  color: var(--primary);
+  text-decoration: none;
+  font-weight: 500;
+  border: 1px solid transparent;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.wiki-link:hover {
+  border-color: var(--primary);
+  text-decoration: none;
+}
+
+.wiki-link-missing {
+  background: var(--surface-hover);
+  color: var(--text-muted);
+  border-style: dashed;
+  border-color: var(--border-strong);
+  cursor: pointer;
+}
+
+.wiki-insert-btn {
+  border: 1px solid var(--border-strong);
+  background: var(--surface-soft);
+  color: var(--primary);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-weight: 600;
+  padding: 2px 7px;
+  border-radius: 6px;
+  cursor: pointer;
+  line-height: 1.4;
+}
+
+.wiki-insert-btn:hover {
+  background: var(--primary-bg);
+  border-color: var(--primary);
+}
+
+.backlinks-panel {
+  margin-top: 32px;
+  padding-top: 20px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.backlinks-panel.is-compact {
+  margin-top: 18px;
+  padding-top: 14px;
+}
+
+.backlinks-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.backlinks-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-sec);
+}
+
+.backlinks-count {
+  font-size: 11px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--surface-hover);
+  color: var(--text-muted);
+}
+
+.outgoing-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.wiki-chip {
+  border: 1px solid var(--border);
+  background: var(--primary-bg);
+  color: var(--primary);
+  border-radius: 999px;
+  padding: 3px 10px;
+  font-size: 12px;
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.wiki-chip:hover {
+  border-color: var(--primary);
+}
+
+.wiki-chip.is-missing {
+  background: var(--surface-soft);
+  color: var(--text-muted);
+  border-style: dashed;
+}
+
+.backlinks-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 8px;
+}
+
+.backlink-card {
+  border: 1px solid var(--border);
+  background: var(--surface-card);
+  border-radius: 9px;
+  padding: 10px 12px;
+  text-align: left;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-family: inherit;
+  color: var(--text);
+}
+
+.backlink-card:hover {
+  border-color: var(--primary);
+  background: var(--surface-hover);
+}
+
+.backlink-card-top {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.backlink-card-title {
+  font-size: 13px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.backlink-card-sub {
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+
+.backlink-card-snippet {
+  font-size: 12px;
+  color: var(--text-sec);
+  line-height: 1.45;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.md-body-compact p { margin-bottom: 6px; }
+.md-body-compact p:last-child { margin-bottom: 0; }
+.md-body-compact ul, .md-body-compact ol { padding-left: 20px; margin: 4px 0; }
+
+/* Modals & Batch Import */
+.modal-card-wide {
+  max-width: 600px;
+}
+
+.modal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 6px;
+}
+
+.modal-head h2 {
+  font-size: 17px;
+  font-weight: 650;
+}
+
+.form-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.field-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.field-row label {
+  font-size: 12.5px;
+  color: var(--text-sec);
+  font-weight: 500;
+}
+
+.field-row-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.import-dropzone {
+  margin-top: 14px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  border: 1px dashed var(--border-strong);
+  background: var(--surface-soft);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.import-dropzone-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 12.5px;
+  color: var(--text-sec);
+}
+
+.import-dropzone-info strong {
+  color: var(--text);
+  font-size: 13px;
+}
+
+.import-dropzone-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.staged-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+  font-size: 12.5px;
+  color: var(--lit-fg);
+}
+
+.modal-actions {
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.danger-zone {
+  margin-top: 14px;
+  padding: 12px;
+  border-radius: 9px;
+  background: var(--poe-bg);
+  border: 1px solid var(--tr-border);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--poe-fg);
+}
+
+.picker-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 16px;
+  background: var(--surface-soft);
+  border-bottom: 1px solid var(--border);
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-sec);
+}
+
+@media (max-width: 1024px) {
+  .anthology-body {
+    grid-template-columns: 1fr;
+    height: auto;
+  }
+  .anthology-sidebar {
+    border-right: none;
+    border-bottom: 1px solid var(--border);
+    max-height: 260px;
+  }
+  .anthology-stage {
+    overflow: visible;
+  }
+  .editor-meta-grid-4 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 780px) {
+  .editor-meta-grid-4,
+  .field-row-2 {
+    grid-template-columns: 1fr;
+  }
+  .anthology-edit-top {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}
+
 @media print {
-  .topbar, .snw-fab, .snw-backdrop, .snw-drawer, .toast-stack, .yuwen-sidebar, .yuwen-filterbar, .lesson-nav, .article-pager, .toc-sidebar, .doc-toolbar {
+  .topbar, .snw-fab, .snw-backdrop, .snw-drawer, .toast-stack, .yuwen-sidebar, .yuwen-filterbar, .lesson-nav, .article-pager, .toc-sidebar, .doc-toolbar, .anthology-sidebar, .backlinks-panel {
     display: none !important;
   }
-  .yuwen-shell, .yuwen-main, .yuwen-workspace, .reader-split, .pane-original, .pane-notes {
+  .yuwen-shell, .yuwen-main, .yuwen-workspace, .reader-split, .pane-original, .pane-notes, .anthology-shell, .anthology-body, .anthology-stage {
     display: block !important;
     height: auto !important;
     overflow: visible !important;

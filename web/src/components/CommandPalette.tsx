@@ -8,7 +8,7 @@ interface CommandPaletteProps {
 
 interface SearchHit {
   id: string;
-  kind: '云端笔记' | '内置专题' | '我的感悟';
+  kind: string;
   title: string;
   subtitle: string;
   badgeClass: string;
@@ -19,8 +19,12 @@ export function CommandPalette({ navigate }: CommandPaletteProps) {
   const {
     commandOpen,
     setCommandOpen,
+    setCreatePackModalOpen,
+    packs,
     docsList,
-    catalog,
+    collectionsMap,
+    loadedCorpusEntries,
+    ensureCorpusIndexesLoaded,
     notesList
   } = useKnowledge();
 
@@ -32,46 +36,79 @@ export function CommandPalette({ navigate }: CommandPaletteProps) {
     if (!commandOpen) return;
     setQuery('');
     setSelectedIdx(0);
+    void ensureCorpusIndexesLoaded();
     window.setTimeout(() => inputRef.current?.focus(), 10);
-  }, [commandOpen]);
+  }, [commandOpen, ensureCorpusIndexesLoaded]);
 
   const results = useMemo<SearchHit[]>(() => {
     const kw = query.trim().toLowerCase();
     const hits: SearchHit[] = [];
 
+    if (!kw) {
+      hits.push({
+        id: 'act:new-pack',
+        kind: '快捷操作',
+        title: '+ 新建云端知识库（文集 / 批量导入文件夹）',
+        subtitle: '创建多作者文章集、读书体系或讲义合集',
+        badgeClass: 'badge-cloud',
+        onSelect: () => setCreatePackModalOpen(true)
+      });
+      hits.push({
+        id: 'act:new-doc',
+        kind: '快捷操作',
+        title: '+ 新建单篇笔记',
+        subtitle: '写入独立 Markdown 笔记并支持双向引用',
+        badgeClass: 'badge-cloud',
+        onSelect: () => navigate('/docs/new')
+      });
+    }
+
+    packs.forEach((p) => {
+      if (p.status === 'archived') return;
+      const hay = [p.title, p.category, p.summary, p.defaultAuthor || '', p.tags.join(' ')]
+        .join(' ')
+        .toLowerCase();
+      if (!kw || hay.includes(kw)) {
+        hits.push({
+          id: 'pack:' + p.id,
+          kind: p.source === 'cloud' ? '云端文集' : p.engine === 'corpus' ? '精读语料' : '知识包',
+          title: p.title,
+          subtitle: `${p.category}${p.stats ? ' · ' + p.stats : ''}`,
+          badgeClass: p.source === 'cloud' ? 'badge-cloud' : p.engine === 'corpus' ? 'badge-star' : 'badge-app',
+          onSelect: () => {
+            if (p.engine === 'external') window.open(p.url, '_blank', 'noopener,noreferrer');
+            else navigate(p.url);
+          }
+        });
+      }
+    });
+
     docsList.forEach((doc) => {
-      const hay = [doc.title, doc.category, doc.summary, doc.tags.join(' '), doc.content.slice(0, 600)]
+      if (doc.status === 'archived') return;
+      const col = doc.collectionId ? collectionsMap[doc.collectionId] : undefined;
+      const hay = [
+        doc.title,
+        doc.author,
+        doc.group,
+        doc.category,
+        doc.summary,
+        col?.title || '',
+        doc.tags.join(' '),
+        doc.content.slice(0, 600)
+      ]
         .join(' ')
         .toLowerCase();
       if (!kw || hay.includes(kw)) {
         hits.push({
           id: 'doc:' + doc.id,
-          kind: '云端笔记',
+          kind: col ? '文集文章' : '单篇笔记',
           title: doc.title,
-          subtitle: `${doc.category}${doc.updatedAtDisplay ? ' · ' + doc.updatedAtDisplay : ''}`,
+          subtitle: col
+            ? `${col.title}${doc.author ? ' · ' + doc.author : ''}`
+            : `${doc.category}${doc.author ? ' · ' + doc.author : ''}`,
           badgeClass: 'badge-cloud',
-          onSelect: () => navigate(`/docs/${doc.id}`)
-        });
-      }
-    });
-
-    catalog.forEach((it) => {
-      const hay = [it.title, it.category, it.summary, (it.tags || []).join(' ')]
-        .join(' ')
-        .toLowerCase();
-      if (!kw || hay.includes(kw)) {
-        hits.push({
-          id: 'cat:' + it.slug,
-          kind: '内置专题',
-          title: it.title,
-          subtitle: `${it.category}${it.stats ? ' · ' + it.stats : ''}`,
-          badgeClass: 'badge-app',
-          onSelect: () => {
-            const target = resolveInternalRoute(it.url);
-            if (!target) return;
-            if (target.external) window.open(target.path, '_blank', 'noopener,noreferrer');
-            else navigate(target.path);
-          }
+          onSelect: () =>
+            navigate(col ? `/kb/${col.id}?item=${encodeURIComponent(doc.id)}` : `/docs/${doc.id}`)
         });
       }
     });
@@ -96,8 +133,27 @@ export function CommandPalette({ navigate }: CommandPaletteProps) {
       }
     });
 
-    return hits.slice(0, 24);
-  }, [query, docsList, catalog, notesList, navigate]);
+    if (kw) {
+      let corpusAdded = 0;
+      for (let i = 0; i < loadedCorpusEntries.length && corpusAdded < 18; i++) {
+        const entry = loadedCorpusEntries[i];
+        const hay = `${entry.title} ${entry.author} ${entry.groupName} ${entry.packTitle}`.toLowerCase();
+        if (hay.includes(kw)) {
+          corpusAdded += 1;
+          hits.push({
+            id: 'corpus:' + entry.docKey,
+            kind: '语料篇目',
+            title: `《${entry.title}》`,
+            subtitle: `${entry.packTitle} · ${entry.groupName} · ${entry.author}`,
+            badgeClass: 'badge-star',
+            onSelect: () => navigate(entry.url)
+          });
+        }
+      }
+    }
+
+    return hits.slice(0, 32);
+  }, [query, packs, docsList, collectionsMap, notesList, loadedCorpusEntries, navigate, setCreatePackModalOpen]);
 
   useEffect(() => {
     setSelectedIdx(0);
@@ -125,7 +181,7 @@ export function CommandPalette({ navigate }: CommandPaletteProps) {
           ref={inputRef}
           type="search"
           className="cmd-input"
-          placeholder="搜索云端笔记、专题资料、感悟正文或标签…"
+          placeholder="搜索全部知识库、作者、课文篇目、笔记或感悟…"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           onKeyDown={(e) => {

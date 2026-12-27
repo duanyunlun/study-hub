@@ -1,7 +1,9 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type MouseEvent } from 'react';
+import { WikiLinkPickerModal } from '../components/WikiLinkPickerModal';
 import { useKnowledge } from '../context/KnowledgeContext';
 import { formatUiError } from '../lib/firebase';
 import { downloadMarkdownFile, parseTags, resolveInternalRoute } from '../lib/helpers';
+import { parseMarkdown } from '../lib/markdown';
 import type { NoteStatus, StudyNote } from '../lib/types';
 
 interface NotesHubPageProps {
@@ -11,9 +13,11 @@ interface NotesHubPageProps {
 export function NotesHubPage({ navigate }: NotesHubPageProps) {
   const {
     notesList,
+    linkRegistry,
     saveNote,
     deleteNote,
     setNoteContext,
+    setCommandOpen,
     pushToast
   } = useKnowledge();
 
@@ -28,6 +32,7 @@ export function NotesHubPage({ navigate }: NotesHubPageProps) {
   const [editStatus, setEditStatus] = useState<NoteStatus>('');
   const [saving, setSaving] = useState(false);
   const [confirmDelKey, setConfirmDelKey] = useState('');
+  const [linkPickerOpen, setLinkPickerOpen] = useState(false);
 
   useEffect(() => {
     document.title = '我的感悟集 · 个人知识库';
@@ -114,6 +119,22 @@ export function NotesHubPage({ navigate }: NotesHubPageProps) {
     }
   };
 
+  const handleBodyClick = (e: MouseEvent<HTMLElement>) => {
+    const target = e.target as HTMLElement | null;
+    const spaLink = target?.closest('a[data-spa-href]') as HTMLAnchorElement | null;
+    if (spaLink) {
+      e.preventDefault();
+      const href = spaLink.getAttribute('data-spa-href');
+      if (href) navigate(href);
+      return;
+    }
+    const missing = target?.closest('[data-wiki-missing]') as HTMLElement | null;
+    if (missing) {
+      e.preventDefault();
+      setCommandOpen(true);
+    }
+  };
+
   const exportAllMarkdown = () => {
     if (notesList.length === 0) {
       pushToast('当前没有可导出的感悟记录', 'info');
@@ -142,7 +163,7 @@ export function NotesHubPage({ navigate }: NotesHubPageProps) {
       <div className="page-head">
         <div className="page-head-title">
           <h1>我的感悟集</h1>
-          <p>实时汇总全部阅读感悟与摘录，支持筛选、行内编辑与导出 Markdown</p>
+          <p>跨知识库汇总全部阅读感悟与双向引用，支持筛选、行内编辑与导出 Markdown</p>
         </div>
         <div className="page-head-actions">
           <button type="button" className="hub-btn hub-btn-sm" onClick={exportAllMarkdown}>
@@ -224,6 +245,14 @@ export function NotesHubPage({ navigate }: NotesHubPageProps) {
             const tName = it.topicTitle || it.topic || '未分类';
             const isEditing = editingKey === it.docKey;
             const target = resolveInternalRoute(it.url);
+            const renderedBody = !isEditing
+              ? parseMarkdown(it.body || it.excerpt || '（仅标记状态，无正文感悟）', {
+                  resolveWikiLink: (linkTarget) => {
+                    const hit = linkRegistry.resolve(linkTarget);
+                    return hit ? { href: hit.url, title: hit.subtitle } : null;
+                  }
+                })
+              : null;
 
             return (
               <article key={it.docKey} className="entry">
@@ -238,8 +267,12 @@ export function NotesHubPage({ navigate }: NotesHubPageProps) {
                   <span className="entry-time">{it.updatedAtDisplay}</span>
                 </div>
 
-                {!isEditing && (
-                  <div className="entry-excerpt">{it.body || it.excerpt || '（仅标记状态，无正文感悟）'}</div>
+                {!isEditing && renderedBody && (
+                  <div
+                    className="entry-excerpt md-body-compact"
+                    onClick={handleBodyClick}
+                    dangerouslySetInnerHTML={{ __html: renderedBody.html }}
+                  />
                 )}
 
                 <div className="entry-foot">
@@ -341,7 +374,16 @@ export function NotesHubPage({ navigate }: NotesHubPageProps) {
                       </select>
                     </div>
                     <div className="journal-actions">
-                      <span className="snw-status">按 Ctrl+S 快速保存</span>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                        <button
+                          type="button"
+                          className="wiki-insert-btn"
+                          onClick={() => setLinkPickerOpen(true)}
+                        >
+                          [[ 插入引用
+                        </button>
+                        <span className="snw-status">按 Ctrl+S 快速保存</span>
+                      </div>
                       <div className="journal-actions-right">
                         <button
                           type="button"
@@ -367,6 +409,12 @@ export function NotesHubPage({ navigate }: NotesHubPageProps) {
           })
         )}
       </section>
+
+      <WikiLinkPickerModal
+        open={linkPickerOpen}
+        onClose={() => setLinkPickerOpen(false)}
+        onPick={(token) => setEditBody((prev) => (prev ? `${prev} ${token}` : token))}
+      />
     </main>
   );
 }

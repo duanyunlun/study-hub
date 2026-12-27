@@ -1,4 +1,4 @@
-"""扫描 lib/*/meta.json 并生成书架索引 catalog.json（仅依赖 Python 标准库）。"""
+"""扫描 lib/*/meta.json 并生成统一知识包索引 catalog.json（仅依赖 Python 标准库）。"""
 import json
 import sys
 from datetime import datetime
@@ -10,33 +10,51 @@ LIB_DIR = ROOT / "lib"
 OUT_PATH = ROOT / "catalog.json"
 
 ALLOWED_TYPES = {"app", "markdown", "external"}
+ALLOWED_ENGINES = {"corpus", "anthology", "markdown", "embed", "external"}
 
 
-def normalize_entry(entry: str, slug: str) -> str:
-    clean = entry.strip()
+def normalize_rel_path(raw: str, slug: str, field_name: str = "entry") -> str:
+    clean = str(raw or "").strip()
     while clean.startswith("./"):
         clean = clean[2:]
+    clean = clean.rstrip("/")
     if not clean or clean.startswith("/") or "\\" in clean or ".." in clean.split("/"):
-        raise ValueError(f"[{slug}] 非法 entry 路径: {entry}")
+        raise ValueError(f"[{slug}] 非法 {field_name} 路径: {raw}")
     return clean
 
 
-def build_entry_url(slug: str, item_type: str, meta: dict) -> str:
+def resolve_engine(meta: dict, item_type: str, slug: str) -> str:
+    raw_engine = str(meta.get("engine") or "").strip().lower()
+    if raw_engine:
+        if raw_engine not in ALLOWED_ENGINES:
+            raise ValueError(f"[{slug}] 非法 engine: {raw_engine}（须为 {sorted(ALLOWED_ENGINES)}）")
+        return raw_engine
+    if item_type == "markdown":
+        return "markdown"
     if item_type == "external":
+        return "external"
+    return "embed"
+
+
+def build_entry_url(slug: str, item_type: str, engine: str, meta: dict) -> str:
+    if engine == "external" or item_type == "external":
         url = str(meta.get("externalUrl") or "").strip()
         if not (url.startswith("https://") or url.startswith("http://")):
             raise ValueError(f"[{slug}] external 类型必须提供 http/https 的 externalUrl")
         return url
 
-    entry = str(meta.get("entry") or ("./content.md" if item_type == "markdown" else "./index.html"))
-    clean_entry = normalize_entry(entry, slug)
+    if engine in ("corpus", "anthology"):
+        return f"/kb/{quote(slug, safe='')}"
 
-    if item_type == "markdown":
+    if engine == "markdown":
+        entry = str(meta.get("entry") or "./content.md")
+        clean_entry = normalize_rel_path(entry, slug, "entry")
         title = str(meta.get("title") or slug).strip()
         src_rel = f"../../lib/{slug}/{clean_entry}"
         return f"./viewers/md/?src={quote(src_rel, safe='/.')}&title={quote(title, safe='')}&slug={quote(slug, safe='')}"
 
-    return f"./lib/{quote(slug, safe='')}/{quote(clean_entry, safe='/')}"
+    # embed
+    return f"/kb/{quote(slug, safe='')}"
 
 
 def main():
@@ -47,6 +65,7 @@ def main():
     items = []
     for meta_path in sorted(LIB_DIR.glob("*/meta.json")):
         slug = meta_path.parent.name
+        base_dir = meta_path.parent.resolve()
         try:
             meta = json.loads(meta_path.read_text(encoding="utf8"))
         except Exception as exc:
@@ -64,41 +83,71 @@ def main():
             sys.exit(1)
 
         try:
-            url = build_entry_url(slug, item_type, meta)
+            engine = resolve_engine(meta, item_type, slug)
+            url = build_entry_url(slug, item_type, engine, meta)
         except ValueError as exc:
             print(f"[ERROR] {exc}", file=sys.stderr)
             sys.exit(1)
 
-        # 验证本地入口文件存在且不越出专题目录
-        if item_type in ("app", "markdown"):
-            entry = str(meta.get("entry") or ("./content.md" if item_type == "markdown" else "./index.html"))
-            clean_entry = normalize_entry(entry, slug)
-            base_dir = meta_path.parent.resolve()
-            target_file = (base_dir / clean_entry).resolve()
-            if not target_file.is_relative_to(base_dir) or not target_file.is_file():
-                print(f"[ERROR] [{slug}] 找不到合法入口文件: {target_file}", file=sys.stderr)
-                sys.exit(1)
+        entry_path = ""
+        data_base = ""
+
+        try:
+            if engine in ("corpus", "anthology"):
+                raw_data_base = str(meta.get("dataBase") or "./data")
+                clean_data_base = normalize_rel_path(raw_data_base, slug, "dataBase")
+                data_dir = (base_dir / clean_data_base).resolve()
+                index_file = (data_dir / "index.json").resolve()
+                if not data_dir.is_relative_to(base_dir) or not index_file.is_file():
+                    print(f"[ERROR] [{slug}] {engine} 知识包缺少合法索引文件: {index_file}", file=sys.stderr)
+                    sys.exit(1)
+                data_base = f"/lib/{slug}/{clean_data_base}"
+                if meta.get("entry"):
+                    clean_entry = normalize_rel_path(str(meta["entry"]), slug, "entry")
+                    target_file = (base_dir / clean_entry).resolve()
+                    if not target_file.is_relative_to(base_dir) or not target_file.is_file():
+                        print(f"[ERROR] [{slug}] 找不到合法入口文件: {target_file}", file=sys.stderr)
+                        sys.exit(1)
+                    entry_path = clean_entry
+            elif engine in ("embed", "markdown"):
+                default_entry = "./content.md" if engine == "markdown" else "./index.html"
+                clean_entry = normalize_rel_path(str(meta.get("entry") or default_entry), slug, "entry")
+                target_file = (base_dir / clean_entry).resolve()
+                if not target_file.is_relative_to(base_dir) or not target_file.is_file():
+                    print(f"[ERROR] [{slug}] 找不到合法入口文件: {target_file}", file=sys.stderr)
+                    sys.exit(1)
+                entry_path = clean_entry
+        except ValueError as exc:
+            print(f"[ERROR] {exc}", file=sys.stderr)
+            sys.exit(1)
 
         updated = str(meta.get("updated") or "").strip()
         if not updated:
             updated = datetime.fromtimestamp(meta_path.stat().st_mtime).strftime("%Y-%m-%d")
 
         tags = meta.get("tags") if isinstance(meta.get("tags"), list) else []
-        items.append(
-            {
-                "slug": slug,
-                "title": title,
-                "category": category,
-                "summary": str(meta.get("summary") or "").strip(),
-                "tags": [str(t).strip() for t in tags if str(t).strip()],
-                "type": item_type,
-                "url": url,
-                "updated": updated,
-                "pinned": bool(meta.get("pinned", False)),
-                "order": int(meta["order"]) if isinstance(meta.get("order"), int) else 999,
-                "stats": str(meta.get("stats") or "").strip(),
-            }
-        )
+        record = {
+            "slug": slug,
+            "title": title,
+            "category": category,
+            "summary": str(meta.get("summary") or "").strip(),
+            "tags": [str(t).strip() for t in tags if str(t).strip()],
+            "type": item_type,
+            "engine": engine,
+            "url": url,
+            "updated": updated,
+            "pinned": bool(meta.get("pinned", False)),
+            "order": int(meta["order"]) if isinstance(meta.get("order"), int) else 999,
+            "stats": str(meta.get("stats") or "").strip(),
+        }
+        if entry_path:
+            record["entryPath"] = entry_path
+        if data_base:
+            record["dataBase"] = data_base
+        if isinstance(meta.get("corpus"), dict):
+            record["corpus"] = meta["corpus"]
+
+        items.append(record)
 
     items.sort(key=lambda x: (0 if x["pinned"] else 1, x["order"], -int(x["updated"].replace("-", "")[:8] or "0"), x["slug"]))
     payload = {

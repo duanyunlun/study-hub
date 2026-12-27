@@ -9,6 +9,10 @@ export interface RenderedMarkdown {
   toc: TocItem[];
 }
 
+export interface MarkdownRenderOptions {
+  resolveWikiLink?: (target: string) => { href: string; title: string } | null;
+}
+
 function esc(str: string): string {
   return String(str || '')
     .replace(/&/g, '&amp;')
@@ -24,7 +28,7 @@ function safeHref(raw: string): string {
   return '#';
 }
 
-function renderInline(text: string): string {
+function renderInline(text: string, options?: MarkdownRenderOptions): string {
   const tokens: string[] = [];
   const stash = (html: string) => {
     tokens.push(html);
@@ -39,7 +43,25 @@ function renderInline(text: string): string {
     const cleanUrl = url.trim();
     const isExt = /^https?:\/\//i.test(cleanUrl);
     const target = isExt ? ' target="_blank" rel="noopener noreferrer"' : '';
-    return stash(`<a href="${safeHref(cleanUrl)}"${target}>${esc(label)}</a>`);
+    const spaAttr = !isExt && cleanUrl.startsWith('/') ? ` data-spa-href="${esc(cleanUrl)}"` : '';
+    return stash(`<a href="${safeHref(cleanUrl)}"${spaAttr}${target}>${esc(label)}</a>`);
+  });
+
+  s = s.replace(/\[\[([^\]\n]+)\]\]/g, (_, inner: string) => {
+    const trimmed = inner.trim();
+    if (!trimmed) return esc(`[[${inner}]]`);
+    const pipeIdx = trimmed.indexOf('|');
+    const target = (pipeIdx >= 0 ? trimmed.slice(0, pipeIdx) : trimmed).trim();
+    const displayLabel = (pipeIdx >= 0 ? trimmed.slice(pipeIdx + 1) : target).trim() || target;
+    const resolved = options?.resolveWikiLink ? options.resolveWikiLink(target) : null;
+    if (resolved && resolved.href.startsWith('/')) {
+      return stash(
+        `<a href="${esc(resolved.href)}" class="wiki-link" data-spa-href="${esc(resolved.href)}" title="${esc(resolved.title)}">${esc(displayLabel)}</a>`
+      );
+    }
+    return stash(
+      `<span class="wiki-link wiki-link-missing" role="button" tabindex="0" data-wiki-missing="${esc(target)}" title="尚未找到对应条目，点击搜索">${esc(displayLabel)}</span>`
+    );
   });
 
   s = esc(s);
@@ -50,7 +72,7 @@ function renderInline(text: string): string {
   return s;
 }
 
-export function parseMarkdown(md: string): RenderedMarkdown {
+export function parseMarkdown(md: string, options?: MarkdownRenderOptions): RenderedMarkdown {
   const lines = String(md || '').replace(/\r\n/g, '\n').split('\n');
   const out: string[] = [];
   const toc: TocItem[] = [];
@@ -93,7 +115,7 @@ export function parseMarkdown(md: string): RenderedMarkdown {
       const text = hm[2];
       const id = `h-${toc.length}`;
       toc.push({ level, id, text });
-      out.push(`<h${level} id="${id}">${renderInline(text)}</h${level}>`);
+      out.push(`<h${level} id="${id}">${renderInline(text, options)}</h${level}>`);
       i++;
       continue;
     }
@@ -115,9 +137,9 @@ export function parseMarkdown(md: string): RenderedMarkdown {
       }
       out.push(
         '<table><thead><tr>' +
-          headers.map((h) => `<th>${renderInline(h)}</th>`).join('') +
+          headers.map((h) => `<th>${renderInline(h, options)}</th>`).join('') +
           '</tr></thead><tbody>' +
-          rows.map((r) => `<tr>${r.map((c) => `<td>${renderInline(c)}</td>`).join('')}</tr>`).join('') +
+          rows.map((r) => `<tr>${r.map((c) => `<td>${renderInline(c, options)}</td>`).join('')}</tr>`).join('') +
           '</tbody></table>'
       );
       continue;
@@ -130,7 +152,7 @@ export function parseMarkdown(md: string): RenderedMarkdown {
         bq.push(lines[i].replace(/^>\s?/, ''));
         i++;
       }
-      out.push(`<blockquote>${bq.map((l) => `<p>${renderInline(l)}</p>`).join('')}</blockquote>`);
+      out.push(`<blockquote>${bq.map((l) => `<p>${renderInline(l, options)}</p>`).join('')}</blockquote>`);
       continue;
     }
 
@@ -138,7 +160,7 @@ export function parseMarkdown(md: string): RenderedMarkdown {
     if (/^\s*[-*+]\s+/.test(line)) {
       const items: string[] = [];
       while (i < lines.length && /^\s*[-*+]\s+/.test(lines[i])) {
-        items.push(`<li>${renderInline(lines[i].replace(/^\s*[-*+]\s+/, ''))}</li>`);
+        items.push(`<li>${renderInline(lines[i].replace(/^\s*[-*+]\s+/, ''), options)}</li>`);
         i++;
       }
       out.push(`<ul>${items.join('')}</ul>`);
@@ -149,7 +171,7 @@ export function parseMarkdown(md: string): RenderedMarkdown {
     if (/^\s*\d+\.\s+/.test(line)) {
       const items: string[] = [];
       while (i < lines.length && /^\s*\d+\.\s+/.test(lines[i])) {
-        items.push(`<li>${renderInline(lines[i].replace(/^\s*\d+\.\s+/, ''))}</li>`);
+        items.push(`<li>${renderInline(lines[i].replace(/^\s*\d+\.\s+/, ''), options)}</li>`);
         i++;
       }
       out.push(`<ol>${items.join('')}</ol>`);
@@ -163,7 +185,7 @@ export function parseMarkdown(md: string): RenderedMarkdown {
       lines[i].trim() &&
       !/^(```|#{1,3}\s|>|\s*[-*+]\s+|\s*\d+\.\s+|(?:---+|\*\*\*+|___+)\s*$)/.test(lines[i])
     ) {
-      pbuf.push(renderInline(lines[i].trim()));
+      pbuf.push(renderInline(lines[i].trim(), options));
       i++;
     }
     out.push(`<p>${pbuf.join('<br />')}</p>`);

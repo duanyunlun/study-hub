@@ -1,8 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { WikiLinkPickerModal } from './WikiLinkPickerModal';
 import { useKnowledge } from '../context/KnowledgeContext';
 import { formatUiError } from '../lib/firebase';
 import { parseTags } from '../lib/helpers';
 import type { NoteStatus } from '../lib/types';
+import { extractWikiLinks } from '../lib/wikilinks';
 
 interface NotesDrawerProps {
   navigate: (to: string) => void;
@@ -14,11 +16,13 @@ export function NotesDrawer({ navigate }: NotesDrawerProps) {
     accessDenied,
     notesMap,
     noteContext,
+    linkRegistry,
     drawerOpen,
     setDrawerOpen,
     saveNote,
     deleteNote,
     setAccountModalOpen,
+    setCommandOpen,
     pushToast
   } = useKnowledge();
 
@@ -32,8 +36,9 @@ export function NotesDrawer({ navigate }: NotesDrawerProps) {
   const [saving, setSaving] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+  const [linkPickerOpen, setLinkPickerOpen] = useState(false);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
 
-  // Sync editor fields when context changes or remote note updates cleanly
   useEffect(() => {
     setConfirmDelete(false);
     setErrorMsg('');
@@ -44,7 +49,6 @@ export function NotesDrawer({ navigate }: NotesDrawerProps) {
     }
   }, [noteContext?.docKey, existing?.id, existing?.updatedAtDisplay, existing?.body, dirty]);
 
-  // Reset dirty flag strictly when switching to another document
   useEffect(() => {
     setDirty(false);
     setBody(existing?.body || '');
@@ -58,11 +62,38 @@ export function NotesDrawer({ navigate }: NotesDrawerProps) {
   useEffect(() => {
     if (!drawerOpen) return;
     const onEsc = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setDrawerOpen(false);
+      if (e.key === 'Escape' && !linkPickerOpen) setDrawerOpen(false);
     };
     window.addEventListener('keydown', onEsc);
     return () => window.removeEventListener('keydown', onEsc);
-  }, [drawerOpen, setDrawerOpen]);
+  }, [drawerOpen, linkPickerOpen, setDrawerOpen]);
+
+  const outgoingLinks = useMemo(
+    () =>
+      extractWikiLinks(body).map((l) => ({
+        ...l,
+        resolved: linkRegistry.resolve(l.target)
+      })),
+    [body, linkRegistry]
+  );
+
+  const insertWikiToken = (token: string) => {
+    const el = textareaRef.current;
+    if (!el) {
+      setBody((prev) => (prev ? `${prev} ${token}` : token));
+      setDirty(true);
+      return;
+    }
+    const start = el.selectionStart ?? body.length;
+    const end = el.selectionEnd ?? start;
+    const next = body.slice(0, start) + token + body.slice(end);
+    setBody(next);
+    setDirty(true);
+    window.setTimeout(() => {
+      el.focus();
+      el.setSelectionRange(start + token.length, start + token.length);
+    }, 10);
+  };
 
   const handleSave = async () => {
     if (!noteContext || saving) return;
@@ -241,14 +272,24 @@ export function NotesDrawer({ navigate }: NotesDrawerProps) {
               }}
             >
               <div className="snw-panel-head">
-                <span className="snw-panel-title">我的感悟</span>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <span className="snw-panel-title">我的感悟</span>
+                  <button
+                    type="button"
+                    className="wiki-insert-btn"
+                    onClick={() => setLinkPickerOpen(true)}
+                  >
+                    [[ 引用
+                  </button>
+                </div>
                 <span className={statusClass}>{statusText}</span>
               </div>
 
               <textarea
+                ref={textareaRef}
                 className="journal-textarea"
                 style={{ minHeight: 230 }}
-                placeholder="记下此刻的想法、摘句或理解（支持 Markdown，Ctrl+S 保存）…"
+                placeholder="记下此刻的想法、摘句或理解（支持 Markdown 与 [[双向引用]]，Ctrl+S 保存）…"
                 value={body}
                 disabled={saving}
                 onChange={(e) => {
@@ -256,6 +297,35 @@ export function NotesDrawer({ navigate }: NotesDrawerProps) {
                   setDirty(true);
                 }}
               />
+
+              {outgoingLinks.length > 0 && (
+                <div className="outgoing-chips" style={{ marginTop: 8 }}>
+                  {outgoingLinks.map((item) =>
+                    item.resolved ? (
+                      <button
+                        key={`${item.target}|${item.label}`}
+                        type="button"
+                        className="wiki-chip"
+                        onClick={() => {
+                          setDrawerOpen(false);
+                          navigate(item.resolved!.url);
+                        }}
+                      >
+                        [[{item.label}]]
+                      </button>
+                    ) : (
+                      <button
+                        key={`${item.target}|${item.label}`}
+                        type="button"
+                        className="wiki-chip is-missing"
+                        onClick={() => setCommandOpen(true)}
+                      >
+                        [[{item.label}]]
+                      </button>
+                    )
+                  )}
+                </div>
+              )}
 
               <div className="journal-meta-row">
                 <input
@@ -330,6 +400,12 @@ export function NotesDrawer({ navigate }: NotesDrawerProps) {
           )}
         </div>
       </aside>
+
+      <WikiLinkPickerModal
+        open={linkPickerOpen}
+        onClose={() => setLinkPickerOpen(false)}
+        onPick={(token) => insertWikiToken(token)}
+      />
     </>
   );
 }

@@ -24,6 +24,7 @@ import {
   setDoc,
   updateDoc,
   where,
+  writeBatch,
   type Unsubscribe
 } from 'firebase/firestore';
 import {
@@ -36,9 +37,13 @@ import {
   syncServerSession
 } from '../lib/firebase';
 import {
+  buildPackFromCatalog,
+  buildPackFromCollection,
+  clampOrder,
   cleanDocKey,
   countWords,
   docKeyToNoteId,
+  generateCollectionId,
   generateDocId,
   makeExcerpt,
   normalizeNoteStatus,
@@ -46,10 +51,14 @@ import {
   parseTags,
   sanitizeNoteUrl
 } from '../lib/helpers';
+import { getLoadedCorpusEntries, loadCorpusIndex } from '../lib/packIndex';
 import type {
   CatalogItem,
   DocStatus,
+  KnowledgeCollection,
   KnowledgeDoc,
+  KnowledgePack,
+  LoadedCorpusEntry,
   NoteContext,
   NoteStatus,
   StudyNote,
@@ -57,6 +66,7 @@ import type {
   ToastItem,
   UserPreferences
 } from '../lib/types';
+import { buildLinkRegistry, type LinkRegistry } from '../lib/wikilinks';
 
 export interface SaveNoteInput {
   docKey: string;
@@ -71,11 +81,26 @@ export interface SaveNoteInput {
 }
 
 export interface SaveDocInput {
+  collectionId?: string;
   title: string;
   category: string;
+  author?: string;
+  group?: string;
+  source?: string;
+  order?: number;
   summary: string;
   tags: string | string[];
   content: string;
+  pinned?: boolean;
+  status?: DocStatus;
+}
+
+export interface SaveCollectionInput {
+  title: string;
+  category: string;
+  summary: string;
+  defaultAuthor?: string;
+  tags: string | string[];
   pinned?: boolean;
   status?: DocStatus;
 }
@@ -89,8 +114,17 @@ interface KnowledgeContextValue {
   notesList: StudyNote[];
   docsMap: Record<string, KnowledgeDoc>;
   docsList: KnowledgeDoc[];
-  prefs: UserPreferences;
+  collectionsMap: Record<string, KnowledgeCollection>;
+  collectionsList: KnowledgeCollection[];
   catalog: CatalogItem[];
+  packs: KnowledgePack[];
+  packsMap: Record<string, KnowledgePack>;
+  loadedCorpusEntries: LoadedCorpusEntry[];
+  linkRegistry: LinkRegistry;
+  corpusIndexVersion: number;
+  ensureCorpusIndexesLoaded: () => Promise<void>;
+  notifyCorpusIndexLoaded: () => void;
+  prefs: UserPreferences;
   theme: ThemeMode;
   setTheme: (next: ThemeMode) => void;
   drawerOpen: boolean;
@@ -101,13 +135,19 @@ interface KnowledgeContextValue {
   setAccountModalOpen: (open: boolean) => void;
   commandOpen: boolean;
   setCommandOpen: (open: boolean) => void;
+  createPackModalOpen: boolean;
+  setCreatePackModalOpen: (open: boolean) => void;
   toasts: ToastItem[];
   pushToast: (message: string, kind?: 'info' | 'ok' | 'err') => void;
   saveNote: (input: SaveNoteInput) => Promise<StudyNote>;
   deleteNote: (docKey: string) => Promise<void>;
   createDoc: (input: SaveDocInput) => Promise<KnowledgeDoc>;
+  batchCreateDocs: (inputs: SaveDocInput[]) => Promise<KnowledgeDoc[]>;
   updateDocItem: (docId: string, patch: Partial<SaveDocInput>) => Promise<void>;
   deleteDocItem: (docId: string) => Promise<void>;
+  createCollection: (input: SaveCollectionInput) => Promise<KnowledgeCollection>;
+  updateCollection: (collectionId: string, patch: Partial<SaveCollectionInput>) => Promise<void>;
+  deleteCollection: (collectionId: string, deleteArticles: boolean) => Promise<void>;
   togglePinCatalogSlug: (slug: string) => Promise<void>;
   recordRecentKey: (key: string) => void;
   saveYuwenProgress: (uid: string, gradeId: string) => void;
@@ -136,6 +176,14 @@ function readInitialTheme(): ThemeMode {
     : 'light';
 }
 
+function normalizeCollectionId(raw: string | undefined): string {
+  const s = String(raw || '').trim();
+  if (!s) return '';
+  if (/^c_[A-Za-z0-9_-]{6,64}$/.test(s)) return s;
+  return '';
+}
+
+const BATCH_LIMIT = 200;
 const KnowledgeContext = createContext<KnowledgeContextValue | null>(null);
 
 export function KnowledgeProvider({ children }: { children: ReactNode }) {
@@ -146,14 +194,17 @@ export function KnowledgeProvider({ children }: { children: ReactNode }) {
 
   const [notesMap, setNotesMap] = useState<Record<string, StudyNote>>({});
   const [docsMap, setDocsMap] = useState<Record<string, KnowledgeDoc>>({});
+  const [collectionsMap, setCollectionsMap] = useState<Record<string, KnowledgeCollection>>({});
   const [prefs, setPrefs] = useState<UserPreferences>(DEFAULT_PREFS);
   const [catalog, setCatalog] = useState<CatalogItem[]>([]);
   const [theme, setThemeState] = useState<ThemeMode>(readInitialTheme);
+  const [corpusIndexVersion, setCorpusIndexVersion] = useState(0);
 
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [noteContext, setNoteContext] = useState<NoteContext | null>(null);
   const [accountModalOpen, setAccountModalOpen] = useState(false);
   const [commandOpen, setCommandOpen] = useState(false);
+  const [createPackModalOpen, setCreatePackModalOpen] = useState(false);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
 
   const prefsExistsRef = useRef(false);
@@ -204,7 +255,6 @@ export function KnowledgeProvider({ children }: { children: ReactNode }) {
         lastYuwenGrade: (patch.lastYuwenGrade ?? cur.lastYuwenGrade ?? '').slice(0, 20)
       };
 
-      // Guard joined sizes to match firestore.rules strictly
       while (next.pinnedSlugs.join(',').length > 4000) next.pinnedSlugs.pop();
       while (next.recentKeys.join(',').length > 2500) next.recentKeys.pop();
 
@@ -317,7 +367,7 @@ export function KnowledgeProvider({ children }: { children: ReactNode }) {
         }
       })
       .catch(() => {
-        // Non-fatal; bookshelf still shows cloud docs
+        // Non-fatal; bookshelf still shows cloud collections and docs
       });
     return () => {
       active = false;
@@ -375,14 +425,17 @@ export function KnowledgeProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     let unsubNotes: Unsubscribe | null = null;
     let unsubDocs: Unsubscribe | null = null;
+    let unsubCols: Unsubscribe | null = null;
     let unsubPrefs: Unsubscribe | null = null;
 
     const cleanupListeners = () => {
       unsubNotes?.();
       unsubDocs?.();
+      unsubCols?.();
       unsubPrefs?.();
       unsubNotes = null;
       unsubDocs = null;
+      unsubCols = null;
       unsubPrefs = null;
     };
 
@@ -394,6 +447,7 @@ export function KnowledgeProvider({ children }: { children: ReactNode }) {
       setAuthError('');
       setNotesMap({});
       setDocsMap({});
+      setCollectionsMap({});
       prefsExistsRef.current = false;
 
       if (!u) {
@@ -463,8 +517,13 @@ export function KnowledgeProvider({ children }: { children: ReactNode }) {
             next[d.id] = {
               id: d.id,
               ownerId: String(data.ownerId || ''),
+              collectionId: String(data.collectionId || ''),
               title: String(data.title || '未命名笔记'),
               category: String(data.category || '个人笔记'),
+              author: String(data.author || ''),
+              group: String(data.group || ''),
+              source: String(data.source || ''),
+              order: typeof data.order === 'number' ? data.order : 0,
               summary: String(data.summary || ''),
               tags: Array.isArray(data.tags) ? data.tags.map(String) : [],
               content: String(data.content || ''),
@@ -478,6 +537,31 @@ export function KnowledgeProvider({ children }: { children: ReactNode }) {
           setDocsMap(next);
         },
         (err) => handleDenied(err, OperationType.LIST, 'documents')
+      );
+
+      unsubCols = onSnapshot(
+        query(collection(db, 'collections'), where('ownerId', '==', u.uid)),
+        (snap) => {
+          const next: Record<string, KnowledgeCollection> = {};
+          snap.forEach((d) => {
+            const data = d.data();
+            next[d.id] = {
+              id: d.id,
+              ownerId: String(data.ownerId || ''),
+              title: String(data.title || '未命名知识库'),
+              category: String(data.category || '文集'),
+              summary: String(data.summary || ''),
+              defaultAuthor: String(data.defaultAuthor || ''),
+              tags: Array.isArray(data.tags) ? data.tags.map(String) : [],
+              pinned: Boolean(data.pinned),
+              status: data.status === 'archived' ? 'archived' : 'active',
+              createdAtDisplay: String(data.createdAtDisplay || ''),
+              updatedAtDisplay: String(data.updatedAtDisplay || '')
+            };
+          });
+          setCollectionsMap(next);
+        },
+        (err) => handleDenied(err, OperationType.LIST, 'collections')
       );
 
       unsubPrefs = onSnapshot(
@@ -610,27 +694,32 @@ export function KnowledgeProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
-  const createDoc = useCallback(async (input: SaveDocInput): Promise<KnowledgeDoc> => {
-    const u = auth.currentUser;
-    if (!u) throw new Error('尚未登录');
-    const id = generateDocId();
-    const title = (String(input.title || '').trim() || '未命名笔记').slice(0, 200);
-    const category = (String(input.category || '').trim() || '个人笔记').slice(0, 60);
-    const content = String(input.content || '').replace(/\r\n/g, '\n').slice(0, 150000);
-    const rawSummary = String(input.summary || '').trim();
-    const summary = (rawSummary || makeExcerpt(content, 120)).slice(0, 400);
-    const tags = parseTags(input.tags);
-    const pinned = Boolean(input.pinned);
-    const status: DocStatus = input.status === 'archived' ? 'archived' : 'active';
-    const wordCount = countWords(content);
-    const stamp = nowDisplay().slice(0, 40);
-    const path = `documents/${id}`;
+  const prepareDocPayload = useCallback(
+    (ownerId: string, input: SaveDocInput, stamp: string, fallbackOrder = 0) => {
+      const collectionId = normalizeCollectionId(input.collectionId);
+      const title = (String(input.title || '').trim() || '未命名笔记').slice(0, 200);
+      const category = (String(input.category || '').trim() || '个人笔记').slice(0, 60);
+      const author = String(input.author || '').trim().slice(0, 160);
+      const group = String(input.group || '').trim().slice(0, 100);
+      const source = String(input.source || '').trim().slice(0, 200);
+      const order = clampOrder(input.order, fallbackOrder);
+      const content = String(input.content || '').replace(/\r\n/g, '\n').slice(0, 150000);
+      const rawSummary = String(input.summary || '').trim();
+      const summary = (rawSummary || makeExcerpt(content, 120)).slice(0, 400);
+      const tags = parseTags(input.tags);
+      const pinned = Boolean(input.pinned);
+      const status: DocStatus = input.status === 'archived' ? 'archived' : 'active';
+      const wordCount = countWords(content);
 
-    try {
-      await setDoc(doc(db, 'documents', id), {
-        ownerId: u.uid,
+      return {
+        ownerId,
+        collectionId,
         title,
         category,
+        author,
+        group,
+        source,
+        order,
         summary,
         tags,
         content,
@@ -638,36 +727,87 @@ export function KnowledgeProvider({ children }: { children: ReactNode }) {
         wordCount,
         status,
         createdAtDisplay: stamp,
-        updatedAtDisplay: stamp,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp()
-      });
-    } catch (err) {
-      handleFirestoreError(err, OperationType.CREATE, path);
-    }
+        updatedAtDisplay: stamp
+      };
+    },
+    []
+  );
 
-    return {
-      id,
-      ownerId: u.uid,
-      title,
-      category,
-      summary,
-      tags,
-      content,
-      pinned,
-      wordCount,
-      status,
-      createdAtDisplay: stamp,
-      updatedAtDisplay: stamp
-    };
-  }, []);
+  const createDoc = useCallback(
+    async (input: SaveDocInput): Promise<KnowledgeDoc> => {
+      const u = auth.currentUser;
+      if (!u) throw new Error('尚未登录');
+      const id = generateDocId();
+      const stamp = nowDisplay().slice(0, 40);
+      const payload = prepareDocPayload(u.uid, input, stamp, 0);
+      const path = `documents/${id}`;
+
+      try {
+        await setDoc(doc(db, 'documents', id), {
+          ...payload,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp()
+        });
+      } catch (err) {
+        handleFirestoreError(err, OperationType.CREATE, path);
+      }
+
+      return { id, ...payload };
+    },
+    [prepareDocPayload]
+  );
+
+  const batchCreateDocs = useCallback(
+    async (inputs: SaveDocInput[]): Promise<KnowledgeDoc[]> => {
+      const u = auth.currentUser;
+      if (!u) throw new Error('尚未登录');
+      if (inputs.length === 0) return [];
+      const stamp = nowDisplay().slice(0, 40);
+      const created: KnowledgeDoc[] = [];
+
+      for (let i = 0; i < inputs.length; i += BATCH_LIMIT) {
+        const chunk = inputs.slice(i, i + BATCH_LIMIT);
+        const batch = writeBatch(db);
+        const chunkDocs: KnowledgeDoc[] = [];
+
+        chunk.forEach((item, idx) => {
+          const id = generateDocId();
+          const payload = prepareDocPayload(u.uid, item, stamp, i + idx + 1);
+          batch.set(doc(db, 'documents', id), {
+            ...payload,
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp()
+          });
+          chunkDocs.push({ id, ...payload });
+        });
+
+        try {
+          await batch.commit();
+          created.push(...chunkDocs);
+        } catch (err) {
+          handleFirestoreError(err, OperationType.WRITE, 'documents');
+        }
+      }
+
+      return created;
+    },
+    [prepareDocPayload]
+  );
 
   const updateDocItem = useCallback(
     async (docId: string, patch: Partial<SaveDocInput>): Promise<void> => {
       const existing = docsMap[docId];
       if (!existing) throw new Error('笔记不存在');
+      const collectionId =
+        patch.collectionId !== undefined
+          ? normalizeCollectionId(patch.collectionId)
+          : normalizeCollectionId(existing.collectionId);
       const title = ((patch.title ?? existing.title).trim() || '未命名笔记').slice(0, 200);
       const category = ((patch.category ?? existing.category).trim() || '个人笔记').slice(0, 60);
+      const author = String(patch.author ?? existing.author).trim().slice(0, 160);
+      const group = String(patch.group ?? existing.group).trim().slice(0, 100);
+      const source = String(patch.source ?? existing.source).trim().slice(0, 200);
+      const order = clampOrder(patch.order ?? existing.order, existing.order);
       const content = String(patch.content ?? existing.content).replace(/\r\n/g, '\n').slice(0, 150000);
       const rawSummary = patch.summary !== undefined ? String(patch.summary).trim() : existing.summary;
       const summary = (rawSummary || makeExcerpt(content, 120)).slice(0, 400);
@@ -680,8 +820,13 @@ export function KnowledgeProvider({ children }: { children: ReactNode }) {
 
       try {
         await updateDoc(doc(db, 'documents', docId), {
+          collectionId,
           title,
           category,
+          author,
+          group,
+          source,
+          order,
           summary,
           tags,
           content,
@@ -707,6 +852,123 @@ export function KnowledgeProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  const createCollection = useCallback(async (input: SaveCollectionInput): Promise<KnowledgeCollection> => {
+    const u = auth.currentUser;
+    if (!u) throw new Error('尚未登录');
+    const id = generateCollectionId();
+    const title = (String(input.title || '').trim() || '未命名知识库').slice(0, 120);
+    const category = (String(input.category || '').trim() || '文集').slice(0, 60);
+    const summary = String(input.summary || '').trim().slice(0, 400);
+    const defaultAuthor = String(input.defaultAuthor || '').trim().slice(0, 120);
+    const tags = parseTags(input.tags);
+    const pinned = Boolean(input.pinned);
+    const status: DocStatus = input.status === 'archived' ? 'archived' : 'active';
+    const stamp = nowDisplay().slice(0, 40);
+    const path = `collections/${id}`;
+
+    try {
+      await setDoc(doc(db, 'collections', id), {
+        ownerId: u.uid,
+        title,
+        category,
+        summary,
+        defaultAuthor,
+        tags,
+        pinned,
+        status,
+        createdAtDisplay: stamp,
+        updatedAtDisplay: stamp,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp()
+      });
+    } catch (err) {
+      handleFirestoreError(err, OperationType.CREATE, path);
+    }
+
+    return {
+      id,
+      ownerId: u.uid,
+      title,
+      category,
+      summary,
+      defaultAuthor,
+      tags,
+      pinned,
+      status,
+      createdAtDisplay: stamp,
+      updatedAtDisplay: stamp
+    };
+  }, []);
+
+  const updateCollection = useCallback(
+    async (collectionId: string, patch: Partial<SaveCollectionInput>): Promise<void> => {
+      const existing = collectionsMap[collectionId];
+      if (!existing) throw new Error('知识库合集不存在');
+      const title = ((patch.title ?? existing.title).trim() || '未命名知识库').slice(0, 120);
+      const category = ((patch.category ?? existing.category).trim() || '文集').slice(0, 60);
+      const summary = String(patch.summary ?? existing.summary).trim().slice(0, 400);
+      const defaultAuthor = String(patch.defaultAuthor ?? existing.defaultAuthor).trim().slice(0, 120);
+      const tags = patch.tags !== undefined ? parseTags(patch.tags) : parseTags(existing.tags);
+      const pinned = patch.pinned !== undefined ? Boolean(patch.pinned) : existing.pinned;
+      const status: DocStatus = (patch.status ?? existing.status) === 'archived' ? 'archived' : 'active';
+      const updatedAtDisplay = nowDisplay().slice(0, 40);
+      const path = `collections/${collectionId}`;
+
+      try {
+        await updateDoc(doc(db, 'collections', collectionId), {
+          title,
+          category,
+          summary,
+          defaultAuthor,
+          tags,
+          pinned,
+          status,
+          updatedAtDisplay,
+          updatedAt: serverTimestamp()
+        });
+      } catch (err) {
+        handleFirestoreError(err, OperationType.UPDATE, path);
+      }
+    },
+    [collectionsMap]
+  );
+
+  const deleteCollection = useCallback(
+    async (collectionId: string, deleteArticles: boolean): Promise<void> => {
+      const members = Object.values(docsMap).filter((d) => d.collectionId === collectionId);
+      const stamp = nowDisplay().slice(0, 40);
+
+      for (let i = 0; i < members.length; i += BATCH_LIMIT) {
+        const chunk = members.slice(i, i + BATCH_LIMIT);
+        const batch = writeBatch(db);
+        chunk.forEach((d) => {
+          const ref = doc(db, 'documents', d.id);
+          if (deleteArticles) {
+            batch.delete(ref);
+          } else {
+            batch.update(ref, {
+              collectionId: '',
+              updatedAtDisplay: stamp,
+              updatedAt: serverTimestamp()
+            });
+          }
+        });
+        try {
+          await batch.commit();
+        } catch (err) {
+          handleFirestoreError(err, OperationType.WRITE, 'documents');
+        }
+      }
+
+      try {
+        await deleteDoc(doc(db, 'collections', collectionId));
+      } catch (err) {
+        handleFirestoreError(err, OperationType.DELETE, `collections/${collectionId}`);
+      }
+    },
+    [docsMap]
+  );
+
   const notesList = useMemo(
     () =>
       Object.values(notesMap).sort((a, b) =>
@@ -719,9 +981,92 @@ export function KnowledgeProvider({ children }: { children: ReactNode }) {
     () =>
       Object.values(docsMap).sort((a, b) => {
         if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
+        if (a.collectionId && a.collectionId === b.collectionId && a.order !== b.order) {
+          return a.order - b.order;
+        }
         return String(b.updatedAtDisplay || '').localeCompare(String(a.updatedAtDisplay || ''));
       }),
     [docsMap]
+  );
+
+  const collectionsList = useMemo(
+    () =>
+      Object.values(collectionsMap).sort((a, b) => {
+        if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
+        return String(b.updatedAtDisplay || '').localeCompare(String(a.updatedAtDisplay || ''));
+      }),
+    [collectionsMap]
+  );
+
+  const packs = useMemo<KnowledgePack[]>(() => {
+    const statByCol = new Map<string, { count: number; authors: Set<string> }>();
+    docsList.forEach((d) => {
+      if (!d.collectionId || d.status === 'archived') return;
+      let st = statByCol.get(d.collectionId);
+      if (!st) {
+        st = { count: 0, authors: new Set<string>() };
+        statByCol.set(d.collectionId, st);
+      }
+      st.count += 1;
+      if (d.author.trim()) st.authors.add(d.author.trim());
+    });
+
+    const staticPacks = catalog.map((it) => buildPackFromCatalog(it, prefs.pinnedSlugs));
+    const cloudPacks = collectionsList.map((col) => {
+      const st = statByCol.get(col.id);
+      return buildPackFromCollection(col, st?.count || 0, st?.authors.size || 0);
+    });
+
+    return [...staticPacks, ...cloudPacks].sort((a, b) => {
+      if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
+      if (a.source !== b.source && a.order !== b.order) return a.order - b.order;
+      if (a.order !== b.order) return a.order - b.order;
+      return String(b.updated || '').localeCompare(String(a.updated || ''));
+    });
+  }, [catalog, collectionsList, docsList, prefs.pinnedSlugs]);
+
+  const packsMap = useMemo<Record<string, KnowledgePack>>(() => {
+    const map: Record<string, KnowledgePack> = {};
+    packs.forEach((p) => {
+      map[p.slug] = p;
+      map[p.id] = p;
+    });
+    return map;
+  }, [packs]);
+
+  const notifyCorpusIndexLoaded = useCallback(() => {
+    setCorpusIndexVersion((v) => v + 1);
+  }, []);
+
+  const ensureCorpusIndexesLoaded = useCallback(async () => {
+    const corpusPacks = packs.filter((p) => p.engine === 'corpus');
+    if (corpusPacks.length === 0) return;
+    let changed = false;
+    await Promise.all(
+      corpusPacks.map((p) =>
+        loadCorpusIndex(p)
+          .then(() => {
+            changed = true;
+          })
+          .catch(() => {
+            // Non-fatal
+          })
+      )
+    );
+    if (changed) {
+      setCorpusIndexVersion((v) => v + 1);
+    }
+  }, [packs]);
+
+  const loadedCorpusEntries = useMemo<LoadedCorpusEntry[]>(
+    () => getLoadedCorpusEntries(packs),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [packs, corpusIndexVersion]
+  );
+
+  const linkRegistry = useMemo<LinkRegistry>(
+    () => buildLinkRegistry(packs, docsList, notesList, loadedCorpusEntries, collectionsMap),
+    [packs, docsList, notesList, loadedCorpusEntries, collectionsMap]
   );
 
   const value: KnowledgeContextValue = {
@@ -733,8 +1078,17 @@ export function KnowledgeProvider({ children }: { children: ReactNode }) {
     notesList,
     docsMap,
     docsList,
-    prefs,
+    collectionsMap,
+    collectionsList,
     catalog,
+    packs,
+    packsMap,
+    loadedCorpusEntries,
+    linkRegistry,
+    corpusIndexVersion,
+    ensureCorpusIndexesLoaded,
+    notifyCorpusIndexLoaded,
+    prefs,
     theme,
     setTheme,
     drawerOpen,
@@ -745,13 +1099,19 @@ export function KnowledgeProvider({ children }: { children: ReactNode }) {
     setAccountModalOpen,
     commandOpen,
     setCommandOpen,
+    createPackModalOpen,
+    setCreatePackModalOpen,
     toasts,
     pushToast,
     saveNote,
     deleteNote,
     createDoc,
+    batchCreateDocs,
     updateDocItem,
     deleteDocItem,
+    createCollection,
+    updateCollection,
+    deleteCollection,
     togglePinCatalogSlug,
     recordRecentKey,
     saveYuwenProgress

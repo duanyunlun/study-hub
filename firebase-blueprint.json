@@ -101,13 +101,18 @@
     },
     "KnowledgeDoc": {
       "title": "KnowledgeDoc",
-      "description": "An authored or imported personal Markdown document stored in Cloud Firestore for the single owner account.",
+      "description": "An authored or imported personal Markdown document or anthology article stored in Cloud Firestore for the single owner account.",
       "type": "object",
       "properties": {
         "ownerId": {
           "type": "string",
           "description": "Firebase Auth UID of the owner (immutable).",
           "maxLength": 128
+        },
+        "collectionId": {
+          "type": "string",
+          "description": "Optional parent KnowledgeCollection ID (c_<id>), or empty string for standalone docs.",
+          "maxLength": 66
         },
         "title": {
           "type": "string",
@@ -118,6 +123,25 @@
           "type": "string",
           "description": "Category label shown on the bookshelf.",
           "maxLength": 60
+        },
+        "author": {
+          "type": "string",
+          "description": "Author attribution for anthology articles or excerpts.",
+          "maxLength": 160
+        },
+        "group": {
+          "type": "string",
+          "description": "Optional chapter, folder, or section grouping within a collection.",
+          "maxLength": 100
+        },
+        "source": {
+          "type": "string",
+          "description": "Optional publication source, book title, URL, or date reference.",
+          "maxLength": 200
+        },
+        "order": {
+          "type": "integer",
+          "description": "Sort order inside a collection (0..100000)."
         },
         "summary": {
           "type": "string",
@@ -174,13 +198,102 @@
       },
       "required": [
         "ownerId",
+        "collectionId",
         "title",
         "category",
+        "author",
+        "group",
+        "source",
+        "order",
         "summary",
         "tags",
         "content",
         "pinned",
         "wordCount",
+        "status",
+        "createdAtDisplay",
+        "updatedAtDisplay",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "KnowledgeCollection": {
+      "title": "KnowledgeCollection",
+      "description": "A cloud anthology or multi-article knowledge pack grouping multiple KnowledgeDoc articles for the single owner account.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the owner (immutable).",
+          "maxLength": 128
+        },
+        "title": {
+          "type": "string",
+          "description": "Display title of the knowledge pack/anthology.",
+          "maxLength": 120
+        },
+        "category": {
+          "type": "string",
+          "description": "Shelf category label.",
+          "maxLength": 60
+        },
+        "summary": {
+          "type": "string",
+          "description": "Short description of the collection.",
+          "maxLength": 400
+        },
+        "defaultAuthor": {
+          "type": "string",
+          "description": "Default author applied to newly imported or created articles.",
+          "maxLength": 120
+        },
+        "tags": {
+          "type": "array",
+          "description": "Unique collection tags (up to 20 items, each 1..40 chars).",
+          "items": {
+            "type": "string",
+            "maxLength": 40
+          },
+          "maxItems": 20
+        },
+        "pinned": {
+          "type": "boolean",
+          "description": "Whether the collection is pinned on the bookshelf."
+        },
+        "status": {
+          "type": "string",
+          "description": "Lifecycle status: active or archived.",
+          "enum": ["active", "archived"]
+        },
+        "createdAtDisplay": {
+          "type": "string",
+          "description": "Formatted creation timestamp (immutable).",
+          "maxLength": 40
+        },
+        "updatedAtDisplay": {
+          "type": "string",
+          "description": "Formatted last-updated timestamp.",
+          "maxLength": 40
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Firestore server timestamp when created (immutable)."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Firestore server timestamp when last updated."
+        }
+      },
+      "required": [
+        "ownerId",
+        "title",
+        "category",
+        "summary",
+        "defaultAuthor",
+        "tags",
+        "pinned",
         "status",
         "createdAtDisplay",
         "updatedAtDisplay",
@@ -214,7 +327,7 @@
         },
         "recentKeys": {
           "type": "array",
-          "description": "Most recently opened item keys such as doc:<id>, cat:<slug>, or yuwen:<uid> (unique, up to 10).",
+          "description": "Most recently opened item keys such as pack:<slug>, doc:<id>, cat:<slug>, or yuwen:<uid> (unique, up to 10).",
           "items": {
             "type": "string",
             "maxLength": 240
@@ -261,7 +374,11 @@
     },
     "/documents/{docId}": {
       "schema": "KnowledgeDoc",
-      "description": "Personal cloud Markdown knowledge documents keyed by d_<id>."
+      "description": "Personal cloud Markdown knowledge documents and anthology articles keyed by d_<id>."
+    },
+    "/collections/{collectionId}": {
+      "schema": "KnowledgeCollection",
+      "description": "Cloud anthology knowledge packs grouping multiple articles, keyed by c_<id>."
     },
     "/preferences/{userId}": {
       "schema": "UserPreferences",

@@ -1,4 +1,10 @@
-import type { NoteStatus } from './types';
+import type {
+  CatalogItem,
+  KnowledgeCollection,
+  KnowledgePack,
+  NoteStatus,
+  PackEngine
+} from './types';
 
 export function cleanDocKey(rawKey: string): string {
   const clean = String(rawKey || '')
@@ -31,15 +37,23 @@ export function docKeyToNoteId(docKey: string): string {
   return id;
 }
 
-export function generateDocId(): string {
+function randomTokenId(prefix: 'd_' | 'c_'): string {
   const chars = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_';
   const buf = new Uint8Array(14);
   crypto.getRandomValues(buf);
-  let out = 'd_';
+  let out = prefix;
   for (let i = 0; i < buf.length; i++) {
     out += chars[buf[i] % chars.length];
   }
   return out;
+}
+
+export function generateDocId(): string {
+  return randomTokenId('d_');
+}
+
+export function generateCollectionId(): string {
+  return randomTokenId('c_');
 }
 
 export function parseTags(raw: string | string[]): string[] {
@@ -103,6 +117,12 @@ export function countWords(text: string): number {
   return Math.min(200000, cjk + latin);
 }
 
+export function clampOrder(raw: unknown, fallback = 0): number {
+  const n = Number(raw);
+  if (!Number.isFinite(n)) return Math.max(0, Math.min(100000, Math.round(fallback)));
+  return Math.max(0, Math.min(100000, Math.round(n)));
+}
+
 export function resolveInternalRoute(rawUrl: string): { path: string; external: boolean } | null {
   const u = String(rawUrl || '').trim();
   if (!u) return null;
@@ -110,22 +130,195 @@ export function resolveInternalRoute(rawUrl: string): { path: string; external: 
     return { path: u, external: true };
   }
   const normalized = u.replace(/^\.\//, '/');
-  if (normalized.startsWith('/lib/gd-yuwen/index.html')) {
-    const qIdx = normalized.indexOf('?');
-    return { path: '/yuwen' + (qIdx >= 0 ? normalized.slice(qIdx) : ''), external: false };
-  }
   if (normalized.startsWith('/lib/gd-yuwen')) {
     const qIdx = normalized.indexOf('?');
-    return { path: '/yuwen' + (qIdx >= 0 ? normalized.slice(qIdx) : ''), external: false };
+    return { path: '/kb/gd-yuwen' + (qIdx >= 0 ? normalized.slice(qIdx) : ''), external: false };
   }
-  if (normalized.startsWith('/viewers/md/index.html') || normalized.startsWith('/viewers/md')) {
+  if (normalized.startsWith('/yuwen')) {
+    const qIdx = normalized.indexOf('?');
+    return { path: '/kb/gd-yuwen' + (qIdx >= 0 ? normalized.slice(qIdx) : ''), external: false };
+  }
+  if (normalized.startsWith('/viewers/md')) {
     const qIdx = normalized.indexOf('?');
     return { path: '/read' + (qIdx >= 0 ? normalized.slice(qIdx) : ''), external: false };
   }
-  if (normalized.startsWith('/yuwen') || normalized.startsWith('/read') || normalized.startsWith('/docs') || normalized.startsWith('/notes') || normalized === '/') {
+  if (
+    normalized.startsWith('/kb') ||
+    normalized.startsWith('/read') ||
+    normalized.startsWith('/docs') ||
+    normalized.startsWith('/notes') ||
+    normalized === '/'
+  ) {
     return { path: normalized, external: false };
   }
   return { path: normalized, external: false };
+}
+
+export interface ParsedFrontmatterDoc {
+  title: string;
+  author: string;
+  group: string;
+  category: string;
+  source: string;
+  summary: string;
+  tags: string[];
+  order: number;
+  content: string;
+}
+
+function unquoteYaml(val: string): string {
+  const v = val.trim();
+  if ((v.startsWith('"') && v.endsWith('"')) || (v.startsWith("'") && v.endsWith("'"))) {
+    try {
+      if (v.startsWith('"')) return String(JSON.parse(v));
+    } catch {
+      // Fallback below
+    }
+    return v.slice(1, -1);
+  }
+  return v;
+}
+
+export function parseFrontmatterMarkdown(
+  rawText: string,
+  fallbackTitle: string,
+  defaults?: { author?: string; group?: string; category?: string; order?: number }
+): ParsedFrontmatterDoc {
+  const text = String(rawText || '').replace(/\r\n/g, '\n');
+  let body = text;
+  const meta: Record<string, string> = {};
+  let tags: string[] = [];
+
+  const fmMatch = text.match(/^---\n([\s\S]*?)\n---\n?([\s\S]*)$/);
+  if (fmMatch) {
+    const fmBlock = fmMatch[1];
+    body = fmMatch[2].replace(/^\n+/, '');
+    let inTagList = false;
+    const listTags: string[] = [];
+
+    for (const line of fmBlock.split('\n')) {
+      if (inTagList) {
+        const li = line.match(/^\s*-\s+(.+)$/);
+        if (li) {
+          listTags.push(unquoteYaml(li[1]));
+          continue;
+        }
+        inTagList = false;
+      }
+      const kv = line.match(/^([A-Za-z_][\w-]*)\s*:\s*(.*)$/);
+      if (!kv) continue;
+      const key = kv[1].toLowerCase();
+      const val = kv[2].trim();
+      if (key === 'tags') {
+        if (!val) {
+          inTagList = true;
+          continue;
+        }
+        if (val.startsWith('[') && val.endsWith(']')) {
+          try {
+            const parsed = JSON.parse(val) as unknown;
+            if (Array.isArray(parsed)) {
+              tags = parseTags(parsed.map(String));
+              continue;
+            }
+          } catch {
+            // Fall back to comma split
+          }
+          tags = parseTags(val.slice(1, -1));
+        } else {
+          tags = parseTags(unquoteYaml(val));
+        }
+      } else {
+        meta[key] = unquoteYaml(val);
+      }
+    }
+    if (listTags.length > 0 && tags.length === 0) {
+      tags = parseTags(listTags);
+    }
+  }
+
+  const h1Match = body.match(/^#\s+(.+?)\s*$/m);
+  const title = (meta.title || (h1Match ? h1Match[1].trim() : fallbackTitle) || '未命名文章').slice(0, 200);
+  const author = (meta.author || defaults?.author || '').slice(0, 160);
+  const group = (meta.group || meta.chapter || meta.section || defaults?.group || '').slice(0, 100);
+  const category = (meta.category || defaults?.category || '').slice(0, 60);
+  const source = (meta.source || meta.date || meta.from || '').slice(0, 200);
+  const summary = (meta.summary || meta.description || '').slice(0, 400);
+  const order = clampOrder(meta.order, defaults?.order ?? 0);
+
+  return {
+    title,
+    author,
+    group,
+    category,
+    source,
+    summary,
+    tags,
+    order,
+    content: body.slice(0, 150000)
+  };
+}
+
+export function resolveCatalogEngine(item: CatalogItem): PackEngine {
+  if (item.engine) return item.engine;
+  if (item.type === 'markdown') return 'markdown';
+  if (item.type === 'external') return 'external';
+  if (item.slug === 'gd-yuwen') return 'corpus';
+  return 'embed';
+}
+
+export function buildPackFromCatalog(item: CatalogItem, pinnedSlugs: string[]): KnowledgePack {
+  const engine = resolveCatalogEngine(item);
+  const isPinned = pinnedSlugs.includes(item.slug) || (pinnedSlugs.length === 0 && Boolean(item.pinned));
+  return {
+    id: item.slug,
+    slug: item.slug,
+    title: item.title,
+    category: item.category,
+    summary: item.summary,
+    tags: Array.isArray(item.tags) ? item.tags : [],
+    source: 'static',
+    engine,
+    url: engine === 'external' ? item.url : `/kb/${encodeURIComponent(item.slug)}`,
+    entryPath: item.entryPath,
+    dataBase: item.dataBase,
+    corpusConfig: item.corpus,
+    pinned: isPinned,
+    status: 'active',
+    order: typeof item.order === 'number' ? item.order : 999,
+    updated: item.updated || '',
+    stats: item.stats || ''
+  };
+}
+
+export function buildPackFromCollection(
+  col: KnowledgeCollection,
+  articleCount: number,
+  authorCount: number
+): KnowledgePack {
+  const statsParts: string[] = [`${articleCount} 篇`];
+  if (authorCount > 1) statsParts.push(`${authorCount} 位作者`);
+  else if (authorCount === 1 && col.defaultAuthor) statsParts.push(col.defaultAuthor);
+
+  return {
+    id: col.id,
+    slug: col.id,
+    title: col.title,
+    category: col.category,
+    summary: col.summary,
+    tags: col.tags,
+    source: 'cloud',
+    engine: 'anthology',
+    url: `/kb/${col.id}`,
+    defaultAuthor: col.defaultAuthor,
+    pinned: col.pinned,
+    status: col.status,
+    order: 50,
+    updated: col.updatedAtDisplay,
+    stats: statsParts.join(' · '),
+    articleCount,
+    authorCount
+  };
 }
 
 export function downloadMarkdownFile(filename: string, content: string): void {
