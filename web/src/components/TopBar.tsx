@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react';
 import { useKnowledge } from '../context/KnowledgeContext';
 
 interface TopBarProps {
@@ -17,13 +18,37 @@ export function TopBar({ pathname, navigate }: TopBarProps) {
     setCreatePackModalOpen
   } = useKnowledge();
 
+  const headerRef = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    const el = headerRef.current;
+    if (!el) return;
+    const syncHeight = () => {
+      const h = Math.ceil(el.getBoundingClientRect().height);
+      if (h > 0) {
+        document.documentElement.style.setProperty('--topbar-h', `${h}px`);
+      }
+    };
+    syncHeight();
+    let ro: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== 'undefined') {
+      ro = new ResizeObserver(syncHeight);
+      ro.observe(el);
+    }
+    window.addEventListener('resize', syncHeight);
+    return () => {
+      ro?.disconnect();
+      window.removeEventListener('resize', syncHeight);
+    };
+  }, []);
+
   const isYuwen = pathname.startsWith('/yuwen') || pathname.startsWith('/kb/gd-yuwen');
   const isNotes = pathname.startsWith('/notes');
   const isBookshelf = !isYuwen && !isNotes;
   const isOnline = Boolean(user && !accessDenied);
 
   return (
-    <header className="topbar">
+    <header className="topbar" ref={headerRef}>
       <div className="topbar-inner">
         <button type="button" className="brand-btn" onClick={() => navigate('/')}>
           <span className="brand-icon" aria-hidden="true">

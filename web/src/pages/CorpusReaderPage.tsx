@@ -87,6 +87,7 @@ export function CorpusReaderPage({ pack, search, navigate }: CorpusReaderPagePro
   const [currentCat, setCurrentCat] = useState('ALL');
   const [keyword, setKeyword] = useState('');
   const [selectedUid, setSelectedUid] = useState('');
+  const lessonNavRef = useRef<HTMLElement>(null);
   const paneOriginalRef = useRef<HTMLElement>(null);
   const paneNotesRef = useRef<HTMLElement>(null);
 
@@ -279,6 +280,12 @@ export function CorpusReaderPage({ pack, search, navigate }: CorpusReaderPagePro
     }
     if (paneOriginalRef.current) paneOriginalRef.current.scrollTop = 0;
     if (paneNotesRef.current) paneNotesRef.current.scrollTop = 0;
+    window.requestAnimationFrame(() => {
+      const activeEl = lessonNavRef.current?.querySelector('.lesson-item.active');
+      if (activeEl instanceof HTMLElement) {
+        activeEl.scrollIntoView({ block: 'nearest' });
+      }
+    });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentItem?.uid, pack.slug, setNoteContext]);
 
@@ -433,7 +440,7 @@ export function CorpusReaderPage({ pack, search, navigate }: CorpusReaderPagePro
         </div>
 
         <div className="yuwen-workspace">
-          <aside className="lesson-nav" aria-label="篇目列表">
+          <aside className="lesson-nav" ref={lessonNavRef} aria-label="篇目列表">
             {groups.length === 0 ? (
               <div style={{ padding: 20, fontSize: 13, color: 'var(--text-muted)', textAlign: 'center' }}>
                 没有匹配的篇目

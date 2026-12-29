@@ -1028,9 +1028,13 @@ body {
 
 /* ---------- Yuwen 3-Column Reader ---------- */
 .yuwen-shell {
-  flex: 1;
+  flex: none;
   display: flex;
   height: calc(100vh - var(--topbar-h));
+  height: calc(100dvh - var(--topbar-h));
+  max-height: calc(100vh - var(--topbar-h));
+  max-height: calc(100dvh - var(--topbar-h));
+  min-height: 0;
   overflow: hidden;
 }
 
@@ -1042,6 +1046,7 @@ body {
   display: flex;
   flex-direction: column;
   height: 100%;
+  min-height: 0;
 }
 
 .yuwen-sidebar-head {
@@ -1064,8 +1069,12 @@ body {
 
 .grade-scroll {
   flex: 1;
+  min-height: 0;
   overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 8px 8px 24px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
 }
 
 .grade-list {
@@ -1120,12 +1129,15 @@ body {
 .yuwen-main {
   flex: 1;
   min-width: 0;
+  min-height: 0;
   display: flex;
   flex-direction: column;
   height: 100%;
+  overflow: hidden;
 }
 
 .yuwen-filterbar {
+  flex-shrink: 0;
   padding: 9px 16px;
   background: var(--surface);
   border-bottom: 1px solid var(--border);
@@ -1158,8 +1170,16 @@ body {
   flex-shrink: 0;
   background: var(--surface-soft);
   border-right: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  border-radius: 0 0 8px 0;
   overflow-y: auto;
-  height: 100%;
+  overscroll-behavior: contain;
+  height: calc(100% - 16px);
+  margin-bottom: 16px;
+  padding-bottom: 24px;
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
 }
 
 .nav-group-head {
@@ -1259,19 +1279,27 @@ body {
 
 .pane-original {
   height: 100%;
+  min-height: 0;
   overflow-y: auto;
+  overscroll-behavior: contain;
   background: var(--surface-card);
   border-right: 1px solid var(--border);
   padding: 32px 42px 48px;
   display: flex;
   flex-direction: column;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
 }
 
 .pane-notes {
   height: 100%;
+  min-height: 0;
   overflow-y: auto;
+  overscroll-behavior: contain;
   background: var(--surface-soft);
   padding: 24px 26px 56px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
 }
 
 .article-meta {
@@ -1923,10 +1951,10 @@ body {
 /* ---------- Responsive ---------- */
 @media (max-width: 1024px) {
   .yuwen-workspace { flex-direction: column; }
-  .yuwen-shell { height: auto; overflow: visible; }
+  .yuwen-shell { height: auto; max-height: none; overflow: visible; }
   .yuwen-sidebar { width: 100%; height: auto; border-right: none; border-bottom: 1px solid var(--border); }
   .grade-scroll { max-height: 170px; }
-  .lesson-nav { width: 100%; height: auto; max-height: 220px; border-right: none; border-bottom: 1px solid var(--border); }
+  .lesson-nav { width: 100%; height: auto; max-height: 240px; margin-bottom: 0; border-right: none; border-bottom: 1px solid var(--border); border-radius: 0; padding-bottom: 12px; }
   .reader-split { grid-template-columns: 1fr; height: auto; overflow: visible; }
   .pane-original, .pane-notes { height: auto; overflow: visible; border-right: none; }
   .pane-original { border-bottom: 1px solid var(--border); }
@@ -1957,7 +1985,18 @@ body {
   gap: 8px;
 }
 
-.anthology-shell,
+.anthology-shell {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  height: calc(100vh - var(--topbar-h));
+  height: calc(100dvh - var(--topbar-h));
+  max-height: calc(100vh - var(--topbar-h));
+  max-height: calc(100dvh - var(--topbar-h));
+  min-height: 0;
+  overflow: hidden;
+}
+
 .embed-shell {
   flex: 1;
   display: flex;
@@ -1987,12 +2026,16 @@ body {
   display: grid;
   grid-template-columns: 280px minmax(0, 1fr);
   min-height: 0;
-  height: calc(100vh - var(--topbar-h) - 52px);
+  overflow: hidden;
 }
 
 .anthology-sidebar {
   background: var(--surface-soft);
   border-right: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  border-radius: 0 0 8px 0;
+  height: calc(100% - 16px);
+  margin-bottom: 16px;
   display: flex;
   flex-direction: column;
   min-height: 0;
@@ -2015,7 +2058,12 @@ body {
 .anthology-list {
   flex: 1;
   overflow-y: auto;
+  overscroll-behavior: contain;
   min-height: 0;
+  padding-bottom: 24px;
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
 }
 
 .anthology-stage {
@@ -2337,13 +2385,22 @@ body {
 }
 
 @media (max-width: 1024px) {
+  .anthology-shell {
+    height: auto;
+    max-height: none;
+    overflow: visible;
+  }
   .anthology-body {
     grid-template-columns: 1fr;
     height: auto;
+    overflow: visible;
   }
   .anthology-sidebar {
+    height: auto;
+    margin-bottom: 0;
     border-right: none;
     border-bottom: 1px solid var(--border);
+    border-radius: 0;
     max-height: 260px;
   }
   .anthology-stage {
