@@ -1,0 +1,69 @@
+{
+  "title": "唐诗宋词全鉴",
+  "category": "人文与语文",
+  "tags": [
+    "唐诗",
+    "宋词",
+    "古典文学",
+    "译注",
+    "典故"
+  ],
+  "summary": "按初盛唐、中晚唐、五代、北宋、南宋大家人物分编，精选 7,667 首/篇带白话译文、字词注释典故与创作背景赏析的诗词歌赋。",
+  "type": "app",
+  "engine": "corpus",
+  "dataBase": "./data",
+  "corpus": {
+    "format": "curriculum-sharded",
+    "autoPreload": false,
+    "wrapTitleBookMarks": true,
+    "allGroupsLabel": "全部唐宋大家",
+    "unitLabel": "首/篇",
+    "searchPlaceholder": "搜索诗题、作者、诗句、译文或典故…",
+    "authorFallback": "佚名",
+    "categories": [
+      [
+        "ALL",
+        "全部体裁"
+      ],
+      [
+        "唐诗",
+        "唐诗"
+      ],
+      [
+        "宋词",
+        "宋词"
+      ],
+      [
+        "宋诗",
+        "宋诗"
+      ],
+      [
+        "古赋与歌行",
+        "古赋与歌行"
+      ]
+    ],
+    "classicalCategories": [
+      "唐诗",
+      "宋词",
+      "宋诗",
+      "古赋与歌行"
+    ],
+    "centerPoetryCategories": [
+      "唐诗",
+      "宋词",
+      "宋诗"
+    ],
+    "sections": {
+      "paneTitle": "译文、注释典故与赏析",
+      "translation": "白话译文",
+      "gloss": "字词注释与典故",
+      "glossModern": "字词注释与典故",
+      "background": "赏析与创作背景",
+      "empty": "本篇暂未收录附加解析。"
+    }
+  },
+  "stats": "7,667 首/篇",
+  "updated": "2026-12-30",
+  "pinned": true,
+  "order": 2
+}

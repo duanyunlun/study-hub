@@ -313,8 +313,8 @@ const COMPRESSIBLE_EXTS = new Set([
 ]);
 const MIN_COMPRESS_BYTES = 1024;
 const MAX_CACHEABLE_RAW_BYTES = 4 * 1024 * 1024;
-const MAX_CACHE_ENTRIES = 64;
-const MAX_CACHE_BYTES = 32 * 1024 * 1024;
+const MAX_CACHE_ENTRIES = 256;
+const MAX_CACHE_BYTES = 64 * 1024 * 1024;
 
 const compressedCache = new Map();
 let compressedCacheBytes = 0;

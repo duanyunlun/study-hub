@@ -56,6 +56,8 @@ export interface KnowledgeCollection {
 
 export interface CorpusEngineConfig {
   format?: 'curriculum-sharded' | string;
+  autoPreload?: boolean;
+  wrapTitleBookMarks?: boolean;
   allGroupsLabel?: string;
   unitLabel?: string;
   supplementLabel?: string;
@@ -66,6 +68,7 @@ export interface CorpusEngineConfig {
   classicalCategories?: string[];
   centerPoetryCategories?: string[];
   sections?: {
+    paneTitle?: string;
     translation?: string;
     gloss?: string;
     glossModern?: string;

@@ -22,10 +22,38 @@ function chunkIdForGroup(groupId: string): string {
 }
 
 function catTagClass(catType: string): string {
-  if (catType === '识字与蒙学韵文') return 'badge-read';
-  if (catType === '古诗词曲与古典戏曲') return 'badge-star';
-  if (catType === '文言文') return 'badge-app';
+  if (
+    catType === '识字与蒙学韵文' ||
+    catType === '唐诗' ||
+    catType === '重大事件与社会变迁' ||
+    catType === '哲学与方法论'
+  ) {
+    return 'badge-read';
+  }
+  if (
+    catType === '古诗词曲与古典戏曲' ||
+    catType === '宋词' ||
+    catType === '关键会议与政治路线' ||
+    catType === '科学社会主义与党建'
+  ) {
+    return 'badge-star';
+  }
+  if (
+    catType === '文言文' ||
+    catType === '古赋与歌行' ||
+    catType === '重要文献与理论纲领' ||
+    catType === '政治经济学'
+  ) {
+    return 'badge-app';
+  }
   if (catType === '补充史料') return 'badge-external';
+  if (
+    catType === '宋诗' ||
+    catType === '武装斗争与重要战役' ||
+    catType === '革命战略与实践'
+  ) {
+    return 'badge-cat';
+  }
   return 'badge-cat';
 }
 
@@ -76,6 +104,10 @@ export function CorpusReaderPage({ pack, search, navigate }: CorpusReaderPagePro
   const classicalCats = useMemo(() => cfg.classicalCategories || [], [cfg.classicalCategories]);
   const centerPoetryCats = useMemo(() => cfg.centerPoetryCategories || [], [cfg.centerPoetryCategories]);
   const sections = cfg.sections || {};
+  const fmtTitle = useCallback(
+    (t: string) => (cfg.wrapTitleBookMarks === false ? t : `《${t}》`),
+    [cfg.wrapTitleBookMarks]
+  );
 
   const [indexData, setIndexData] = useState<CorpusIndexSummary | null>(() =>
     getCachedCorpusIndex(pack.slug)
@@ -142,7 +174,12 @@ export function CorpusReaderPage({ pack, search, navigate }: CorpusReaderPagePro
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pack.slug, pack.title, notifyCorpusIndexLoaded]);
 
-  // Resolve initial UID from query string or cloud-synced progress, then preload all chunks in background
+  const shouldAutoPreload = useMemo(
+    () => (indexData ? (cfg.autoPreload ?? indexData.groupMeta.length <= 20) : false),
+    [cfg.autoPreload, indexData]
+  );
+
+  // Resolve initial UID from query string or cloud-synced progress, then optionally preload all chunks in background
   useEffect(() => {
     if (!indexData) return;
     const isYuwen = pack.slug === 'gd-yuwen';
@@ -164,7 +201,7 @@ export function CorpusReaderPage({ pack, search, navigate }: CorpusReaderPagePro
 
     let cancelled = false;
     const startBackgroundPreload = () => {
-      if (cancelled) return;
+      if (cancelled || !shouldAutoPreload) return;
       void preloadAllCorpusChunks(pack, indexData, () => {
         if (!cancelled) setChunkVersion((v) => v + 1);
       }).then(() => {
@@ -193,7 +230,7 @@ export function CorpusReaderPage({ pack, search, navigate }: CorpusReaderPagePro
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [indexData, pack.slug, urlUid]);
+  }, [indexData, pack.slug, urlUid, shouldAutoPreload]);
 
   const preloadAll = useCallback(() => {
     if (!indexData) return;
@@ -266,7 +303,7 @@ export function CorpusReaderPage({ pack, search, navigate }: CorpusReaderPagePro
     const docKey = `${pack.slug}/${currentItem.workId}`;
     setNoteContext({
       docKey,
-      title: `《${currentItem.title}》`,
+      title: fmtTitle(currentItem.title),
       topic: pack.slug,
       topicTitle: pack.slug === 'gd-yuwen' ? '语文课文全集' : pack.title,
       author,
@@ -418,7 +455,9 @@ export function CorpusReaderPage({ pack, search, navigate }: CorpusReaderPagePro
             value={keyword}
             onChange={(e) => {
               setKeyword(e.target.value);
-              if (e.target.value.trim()) preloadAll();
+              if (e.target.value.trim() && (shouldAutoPreload || currentGroup === 'ALL')) {
+                preloadAll();
+              }
             }}
           />
           <div className="yuwen-pills">
@@ -436,6 +475,21 @@ export function CorpusReaderPage({ pack, search, navigate }: CorpusReaderPagePro
           </div>
           <span className="count-note">
             显示 {filteredItems.length.toLocaleString()} {unitLabel}
+            {keyword.trim() &&
+              !shouldAutoPreload &&
+              indexData.groupMeta.some((g) => !isCorpusChunkLoaded(pack.slug, g.id)) && (
+                <>
+                  {' · '}
+                  <button
+                    type="button"
+                    className="orig-link"
+                    style={{ fontSize: 12, padding: 0, background: 'none', border: 'none', cursor: 'pointer' }}
+                    onClick={preloadAll}
+                  >
+                    加载全文以深度检索
+                  </button>
+                </>
+              )}
           </span>
         </div>
 
@@ -465,7 +519,7 @@ export function CorpusReaderPage({ pack, search, navigate }: CorpusReaderPagePro
                         <span className="lesson-item-idx">{l.idxInCat}.</span>
                         <span className="lesson-item-main">
                           <span className="lesson-item-title-row">
-                            <span className="lesson-item-title">《{l.title}》</span>
+                            <span className="lesson-item-title">{fmtTitle(l.title)}</span>
                             {hasNote && <span className="lesson-note-dot" title="已写感悟" />}
                           </span>
                           <div className="lesson-item-author">{getAuthor(l)}</div>
@@ -490,7 +544,7 @@ export function CorpusReaderPage({ pack, search, navigate }: CorpusReaderPagePro
                       {currentItem.catLabel}
                     </span>
                   </div>
-                  <h2 className="article-title">《{currentItem.title}》</h2>
+                  <h2 className="article-title">{fmtTitle(currentItem.title)}</h2>
                   <div className="article-author">{getAuthor(currentItem)}</div>
 
                   {!work && activeChunkFailed ? (
@@ -510,6 +564,8 @@ export function CorpusReaderPage({ pack, search, navigate }: CorpusReaderPagePro
                     <div className="article-loading-state">该篇正文暂缺</div>
                   ) : shouldCenterPoetry(currentItem, work.t, centerPoetryCats) ? (
                     <div className="article-body is-poetry">{work.t}</div>
+                  ) : centerPoetryCats.includes(currentItem.catType) ? (
+                    <div className="article-body is-poetry-long">{work.t}</div>
                   ) : work.t.split(/\n+/).filter((p) => p.trim()).length >= 2 ? (
                     <div className="article-body is-prose">
                       {work.t
@@ -531,7 +587,7 @@ export function CorpusReaderPage({ pack, search, navigate }: CorpusReaderPagePro
                       disabled={!prevItem}
                       onClick={() => prevItem && setSelectedUid(prevItem.uid)}
                     >
-                      {prevItem ? `← 《${prevItem.title}》` : '← 已是第一篇'}
+                      {prevItem ? `← ${fmtTitle(prevItem.title)}` : '← 已是第一篇'}
                     </button>
                     <button
                       type="button"
@@ -539,7 +595,7 @@ export function CorpusReaderPage({ pack, search, navigate }: CorpusReaderPagePro
                       disabled={!nextItem}
                       onClick={() => nextItem && setSelectedUid(nextItem.uid)}
                     >
-                      {nextItem ? `《${nextItem.title}》 →` : '已是最后一篇 →'}
+                      {nextItem ? `${fmtTitle(nextItem.title)} →` : '已是最后一篇 →'}
                     </button>
                   </nav>
                 </>
@@ -548,7 +604,9 @@ export function CorpusReaderPage({ pack, search, navigate }: CorpusReaderPagePro
 
             <aside className="pane-notes" ref={paneNotesRef} aria-label="译文与注释说明">
               <div className="notes-pane-header">
-                <span>{isClassical ? '译文、译注与背景说明' : '注释与背景说明'}</span>
+                <span>
+                  {sections.paneTitle || (isClassical ? '译文、译注与背景说明' : '注释与背景说明')}
+                </span>
                 {currentItem && (
                   <button
                     type="button"

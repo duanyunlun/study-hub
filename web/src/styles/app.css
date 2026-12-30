@@ -1363,6 +1363,15 @@ body {
   padding: 8px 0;
 }
 
+.article-body.is-poetry-long {
+  text-align: left;
+  font-size: 18.5px;
+  line-height: 2.1;
+  text-indent: 0;
+  white-space: pre-wrap;
+  padding: 8px 0;
+}
+
 .article-body.is-prose p {
   text-indent: 2em;
   margin-bottom: 12px;

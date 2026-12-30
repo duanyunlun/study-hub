@@ -1,0 +1,59 @@
+{
+  "title": "中国近现代史纲要（1840—今）",
+  "category": "历史与政治",
+  "tags": [
+    "近代史",
+    "党史",
+    "史纲",
+    "时间线"
+  ],
+  "summary": "以2023年版《中国近现代史纲要》、《中国共产党简史》及党的三个历史决议为主导脉络，自1840年鸦片战争至今共 155 个权威专题，含核心结论、关键概念词条与历史评价。",
+  "type": "app",
+  "engine": "corpus",
+  "dataBase": "./data",
+  "corpus": {
+    "format": "curriculum-sharded",
+    "autoPreload": true,
+    "wrapTitleBookMarks": false,
+    "allGroupsLabel": "全部十个历史章节",
+    "unitLabel": "专题",
+    "searchPlaceholder": "搜索事件、条约、会议、文献或人物…",
+    "authorFallback": "中国近现代史",
+    "categories": [
+      [
+        "ALL",
+        "全部专题"
+      ],
+      [
+        "重大事件与社会变迁",
+        "重大事件与社会变迁"
+      ],
+      [
+        "关键会议与政治路线",
+        "关键会议与政治路线"
+      ],
+      [
+        "武装斗争与重要战役",
+        "武装斗争与重要战役"
+      ],
+      [
+        "重要文献与理论纲领",
+        "重要文献与理论纲领"
+      ]
+    ],
+    "classicalCategories": [],
+    "centerPoetryCategories": [],
+    "sections": {
+      "paneTitle": "脉络要点、词条与历史评价",
+      "translation": "核心脉络与结论",
+      "gloss": "关键概念与史料词条",
+      "glossModern": "关键概念与史料词条",
+      "background": "历史地位与经验启示",
+      "empty": "暂无附加说明。"
+    }
+  },
+  "stats": "155 专题",
+  "updated": "2026-12-30",
+  "pinned": true,
+  "order": 3
+}

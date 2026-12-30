@@ -1,0 +1,60 @@
+{
+  "title": "无产阶级文库",
+  "category": "历史与政治",
+  "tags": [
+    "马克思主义",
+    "经典原著",
+    "毛泽东选集",
+    "政治经济学",
+    "哲学"
+  ],
+  "summary": "按人物编目收录马克思、恩格斯、列宁、斯大林、普列汉诺夫、卢森堡、葛兰西、李大钊、毛泽东（选集一至五卷官方版）、周恩来、刘少奇等 12 位经典作家共 469 篇文献与导读注释。",
+  "type": "app",
+  "engine": "corpus",
+  "dataBase": "./data",
+  "corpus": {
+    "format": "curriculum-sharded",
+    "autoPreload": false,
+    "wrapTitleBookMarks": true,
+    "allGroupsLabel": "全部经典作家",
+    "unitLabel": "篇",
+    "searchPlaceholder": "搜索篇名、作者、正文或注释…",
+    "authorFallback": "经典文献",
+    "categories": [
+      [
+        "ALL",
+        "全部主题"
+      ],
+      [
+        "哲学与方法论",
+        "哲学与方法论"
+      ],
+      [
+        "政治经济学",
+        "政治经济学"
+      ],
+      [
+        "科学社会主义与党建",
+        "科学社会主义与党建"
+      ],
+      [
+        "革命战略与实践",
+        "革命战略与实践"
+      ]
+    ],
+    "classicalCategories": [],
+    "centerPoetryCategories": [],
+    "sections": {
+      "paneTitle": "导读要点、注释与出处",
+      "translation": "核心要点与导读",
+      "gloss": "文献注释与词条",
+      "glossModern": "文献注释与词条",
+      "background": "写作背景与版本出处",
+      "empty": "本篇为经典原著全文，可在右侧记录阅读感悟。"
+    }
+  },
+  "stats": "469 篇",
+  "updated": "2026-12-30",
+  "pinned": true,
+  "order": 4
+}

@@ -1,6 +1,6 @@
 {
-  "generatedAt": "2026-12-27 04:48",
-  "count": 2,
+  "generatedAt": "2026-12-30 13:25",
+  "count": 6,
   "items": [
     {
       "slug": "gd-yuwen",
@@ -68,6 +68,221 @@
           "empty": "本篇为现当代白话作品，暂未收录附加译注。"
         }
       }
+    },
+    {
+      "slug": "tang-song-shici",
+      "title": "唐诗宋词全鉴",
+      "category": "人文与语文",
+      "summary": "按初盛唐、中晚唐、五代、北宋、南宋大家人物分编，精选 7,667 首/篇带白话译文、字词注释典故与创作背景赏析的诗词歌赋。",
+      "tags": [
+        "唐诗",
+        "宋词",
+        "古典文学",
+        "译注",
+        "典故"
+      ],
+      "type": "app",
+      "engine": "corpus",
+      "url": "/kb/tang-song-shici",
+      "updated": "2026-12-30",
+      "pinned": true,
+      "order": 2,
+      "stats": "7,667 首/篇",
+      "dataBase": "/lib/tang-song-shici/data",
+      "corpus": {
+        "format": "curriculum-sharded",
+        "autoPreload": false,
+        "wrapTitleBookMarks": true,
+        "allGroupsLabel": "全部唐宋大家",
+        "unitLabel": "首/篇",
+        "searchPlaceholder": "搜索诗题、作者、诗句、译文或典故…",
+        "authorFallback": "佚名",
+        "categories": [
+          [
+            "ALL",
+            "全部体裁"
+          ],
+          [
+            "唐诗",
+            "唐诗"
+          ],
+          [
+            "宋词",
+            "宋词"
+          ],
+          [
+            "宋诗",
+            "宋诗"
+          ],
+          [
+            "古赋与歌行",
+            "古赋与歌行"
+          ]
+        ],
+        "classicalCategories": [
+          "唐诗",
+          "宋词",
+          "宋诗",
+          "古赋与歌行"
+        ],
+        "centerPoetryCategories": [
+          "唐诗",
+          "宋词",
+          "宋诗"
+        ],
+        "sections": {
+          "paneTitle": "译文、注释典故与赏析",
+          "translation": "白话译文",
+          "gloss": "字词注释与典故",
+          "glossModern": "字词注释与典故",
+          "background": "赏析与创作背景",
+          "empty": "本篇暂未收录附加解析。"
+        }
+      }
+    },
+    {
+      "slug": "modern-chinese-history",
+      "title": "中国近现代史纲要（1840—今）",
+      "category": "历史与政治",
+      "summary": "以2023年版《中国近现代史纲要》、《中国共产党简史》及党的三个历史决议为主导脉络，自1840年鸦片战争至今共 155 个权威专题，含核心结论、关键概念词条与历史评价。",
+      "tags": [
+        "近代史",
+        "党史",
+        "史纲",
+        "时间线"
+      ],
+      "type": "app",
+      "engine": "corpus",
+      "url": "/kb/modern-chinese-history",
+      "updated": "2026-12-30",
+      "pinned": true,
+      "order": 3,
+      "stats": "155 专题",
+      "dataBase": "/lib/modern-chinese-history/data",
+      "corpus": {
+        "format": "curriculum-sharded",
+        "autoPreload": true,
+        "wrapTitleBookMarks": false,
+        "allGroupsLabel": "全部十个历史章节",
+        "unitLabel": "专题",
+        "searchPlaceholder": "搜索事件、条约、会议、文献或人物…",
+        "authorFallback": "中国近现代史",
+        "categories": [
+          [
+            "ALL",
+            "全部专题"
+          ],
+          [
+            "重大事件与社会变迁",
+            "重大事件与社会变迁"
+          ],
+          [
+            "关键会议与政治路线",
+            "关键会议与政治路线"
+          ],
+          [
+            "武装斗争与重要战役",
+            "武装斗争与重要战役"
+          ],
+          [
+            "重要文献与理论纲领",
+            "重要文献与理论纲领"
+          ]
+        ],
+        "classicalCategories": [],
+        "centerPoetryCategories": [],
+        "sections": {
+          "paneTitle": "脉络要点、词条与历史评价",
+          "translation": "核心脉络与结论",
+          "gloss": "关键概念与史料词条",
+          "glossModern": "关键概念与史料词条",
+          "background": "历史地位与经验启示",
+          "empty": "暂无附加说明。"
+        }
+      }
+    },
+    {
+      "slug": "proletarian-library",
+      "title": "无产阶级文库",
+      "category": "历史与政治",
+      "summary": "按人物编目收录马克思、恩格斯、列宁、斯大林、普列汉诺夫、卢森堡、葛兰西、李大钊、毛泽东（选集一至五卷官方版）、周恩来、刘少奇等 12 位经典作家共 469 篇文献与导读注释。",
+      "tags": [
+        "马克思主义",
+        "经典原著",
+        "毛泽东选集",
+        "政治经济学",
+        "哲学"
+      ],
+      "type": "app",
+      "engine": "corpus",
+      "url": "/kb/proletarian-library",
+      "updated": "2026-12-30",
+      "pinned": true,
+      "order": 4,
+      "stats": "469 篇",
+      "dataBase": "/lib/proletarian-library/data",
+      "corpus": {
+        "format": "curriculum-sharded",
+        "autoPreload": false,
+        "wrapTitleBookMarks": true,
+        "allGroupsLabel": "全部经典作家",
+        "unitLabel": "篇",
+        "searchPlaceholder": "搜索篇名、作者、正文或注释…",
+        "authorFallback": "经典文献",
+        "categories": [
+          [
+            "ALL",
+            "全部主题"
+          ],
+          [
+            "哲学与方法论",
+            "哲学与方法论"
+          ],
+          [
+            "政治经济学",
+            "政治经济学"
+          ],
+          [
+            "科学社会主义与党建",
+            "科学社会主义与党建"
+          ],
+          [
+            "革命战略与实践",
+            "革命战略与实践"
+          ]
+        ],
+        "classicalCategories": [],
+        "centerPoetryCategories": [],
+        "sections": {
+          "paneTitle": "导读要点、注释与出处",
+          "translation": "核心要点与导读",
+          "gloss": "文献注释与词条",
+          "glossModern": "文献注释与词条",
+          "background": "写作背景与版本出处",
+          "empty": "本篇为经典原著全文，可在右侧记录阅读感悟。"
+        }
+      }
+    },
+    {
+      "slug": "china-textbook-travel",
+      "title": "十年“跟着语文课本游中国”路线图",
+      "category": "旅行与人文",
+      "summary": "以深圳为起点，结合每年10天年假与各类法定节假日，将广东语文课本涉及的33个省级行政区、100+核心地标串联成不走回头路的十年打卡环线。",
+      "tags": [
+        "旅行",
+        "深圳出发",
+        "语文课本",
+        "十年规划",
+        "地理"
+      ],
+      "type": "markdown",
+      "engine": "markdown",
+      "url": "./viewers/md/?src=../../lib/china-textbook-travel/content.md&title=%E5%8D%81%E5%B9%B4%E2%80%9C%E8%B7%9F%E7%9D%80%E8%AF%AD%E6%96%87%E8%AF%BE%E6%9C%AC%E6%B8%B8%E4%B8%AD%E5%9B%BD%E2%80%9D%E8%B7%AF%E7%BA%BF%E5%9B%BE&slug=china-textbook-travel",
+      "updated": "2026-12-30",
+      "pinned": false,
+      "order": 5,
+      "stats": "10年 · 36条环线",
+      "entryPath": "content.md"
     },
     {
       "slug": "example-note",
