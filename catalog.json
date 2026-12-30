@@ -1,6 +1,6 @@
 {
-  "generatedAt": "2026-12-30 13:25",
-  "count": 6,
+  "generatedAt": "2026-12-30 14:03",
+  "count": 5,
   "items": [
     {
       "slug": "gd-yuwen",
@@ -282,26 +282,6 @@
       "pinned": false,
       "order": 5,
       "stats": "10年 · 36条环线",
-      "entryPath": "content.md"
-    },
-    {
-      "slug": "example-note",
-      "title": "知识库接入与使用指南（v3.0）",
-      "category": "使用指南",
-      "summary": "说明如何通过云端文集、静态精读语料、独立交互应用与双向引用持续扩展个人云端知识库。",
-      "tags": [
-        "架构",
-        "指南",
-        "Markdown",
-        "知识包"
-      ],
-      "type": "markdown",
-      "engine": "markdown",
-      "url": "./viewers/md/?src=../../lib/example-note/content.md&title=%E7%9F%A5%E8%AF%86%E5%BA%93%E6%8E%A5%E5%85%A5%E4%B8%8E%E4%BD%BF%E7%94%A8%E6%8C%87%E5%8D%97%EF%BC%88v3.0%EF%BC%89&slug=example-note",
-      "updated": "2026-12-27",
-      "pinned": false,
-      "order": 10,
-      "stats": "",
       "entryPath": "content.md"
     }
   ]
