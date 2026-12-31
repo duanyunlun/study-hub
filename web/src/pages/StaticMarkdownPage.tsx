@@ -22,6 +22,7 @@ export function StaticMarkdownPage({ pack, search, navigate }: StaticMarkdownPag
   const [md, setMd] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [mobileTocOpen, setMobileTocOpen] = useState(false);
 
   const validatedPath = useMemo(() => {
     const cleaned = rawSrc
@@ -122,6 +123,18 @@ export function StaticMarkdownPage({ pack, search, navigate }: StaticMarkdownPag
           <span className="badge badge-markdown">{pack?.category || '内置指南'}</span>
           <strong style={{ fontSize: 14 }}>{displayTitle}</strong>
         </div>
+        {!loading && !error && rendered.toc.length > 0 && (
+          <div className="doc-toolbar-right mobile-only-ctrl">
+            <button
+              type="button"
+              className="hub-btn hub-btn-sm"
+              aria-expanded={mobileTocOpen}
+              onClick={() => setMobileTocOpen((v) => !v)}
+            >
+              {mobileTocOpen ? '收起目录 ▴' : `目录 (${rendered.toc.length}) ▾`}
+            </button>
+          </div>
+        )}
       </div>
 
       {loading ? (
@@ -132,13 +145,18 @@ export function StaticMarkdownPage({ pack, search, navigate }: StaticMarkdownPag
         </main>
       ) : (
         <div className="reader-layout">
-          <aside className="toc-sidebar" aria-label="文档目录">
+          <aside className={`toc-sidebar${mobileTocOpen ? ' mobile-open' : ''}`} aria-label="文档目录">
             <div className="toc-head">本页目录</div>
             {rendered.toc.length === 0 ? (
               <div style={{ fontSize: 12, color: 'var(--text-muted)', padding: '4px 8px' }}>暂无标题</div>
             ) : (
               rendered.toc.map((h) => (
-                <a key={h.id} className={`toc-link toc-lvl-${h.level}`} href={`#${h.id}`}>
+                <a
+                  key={h.id}
+                  className={`toc-link toc-lvl-${h.level}`}
+                  href={`#${h.id}`}
+                  onClick={() => setMobileTocOpen(false)}
+                >
                   {h.text}
                 </a>
               ))

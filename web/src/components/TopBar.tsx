@@ -103,7 +103,7 @@ export function TopBar({ pathname, navigate }: TopBarProps) {
 
           <button
             type="button"
-            className="hub-btn hub-btn-sm"
+            className="hub-btn hub-btn-sm mobile-hide-btn"
             id="btn-new-pack-top"
             onClick={() => setCreatePackModalOpen(true)}
           >
@@ -135,6 +135,16 @@ export function TopBar({ pathname, navigate }: TopBarProps) {
               深色
             </button>
           </div>
+
+          <button
+            type="button"
+            className="hub-btn hub-btn-sm theme-toggle-compact"
+            onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
+            aria-label={theme === 'dark' ? '切换到浅色模式' : '切换到深色模式'}
+            title={theme === 'dark' ? '切换到浅色' : '切换到深色'}
+          >
+            {theme === 'dark' ? '浅' : '深'}
+          </button>
 
           <button
             type="button"

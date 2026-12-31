@@ -90,6 +90,7 @@ export function AnthologyPage({ pack, search, navigate }: AnthologyPageProps) {
   const [isEditing, setIsEditing] = useState(false);
   const [isCreatingArticle, setIsCreatingArticle] = useState(false);
   const [mobileTab, setMobileTab] = useState<'write' | 'preview'>('write');
+  const [mobileListOpen, setMobileListOpen] = useState(false);
   const [editTitle, setEditTitle] = useState('');
   const [editAuthor, setEditAuthor] = useState('');
   const [editGroup, setEditGroup] = useState('');
@@ -687,11 +688,19 @@ export function AnthologyPage({ pack, search, navigate }: AnthologyPageProps) {
           <button type="button" className="hub-btn hub-btn-sm" onClick={exportAllMarkdown}>
             导出整集
           </button>
+          <button
+            type="button"
+            className="hub-btn hub-btn-sm mobile-only-ctrl"
+            aria-expanded={mobileListOpen}
+            onClick={() => setMobileListOpen((v) => !v)}
+          >
+            {mobileListOpen ? '收起目录 ▴' : `目录 (${articles.length}) ▾`}
+          </button>
         </div>
       </div>
 
       <div className="anthology-body">
-        <aside className="anthology-sidebar" aria-label="文集目录">
+        <aside className={`anthology-sidebar${mobileListOpen ? ' mobile-open' : ''}`} aria-label="文集目录">
           <div className="anthology-filter">
             <input
               type="search"
@@ -763,6 +772,7 @@ export function AnthologyPage({ pack, search, navigate }: AnthologyPageProps) {
                           setIsCreatingArticle(false);
                           setConfirmDelArticle(false);
                           setSelectedId(art.id);
+                          setMobileListOpen(false);
                           navigate(`/kb/${pack.id}?item=${encodeURIComponent(art.id)}`, true);
                         }}
                       >

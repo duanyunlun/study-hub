@@ -119,7 +119,11 @@ export function CorpusReaderPage({ pack, search, navigate }: CorpusReaderPagePro
   const [currentCat, setCurrentCat] = useState('ALL');
   const [keyword, setKeyword] = useState('');
   const [selectedUid, setSelectedUid] = useState('');
+  const [mobileCatalogOpen, setMobileCatalogOpen] = useState(false);
+  const [mobileCatalogTab, setMobileCatalogTab] = useState<'groups' | 'items'>('items');
+  const [mobileGroupKeyword, setMobileGroupKeyword] = useState('');
   const lessonNavRef = useRef<HTMLElement>(null);
+  const mobileListRef = useRef<HTMLDivElement>(null);
   const paneOriginalRef = useRef<HTMLElement>(null);
   const paneNotesRef = useRef<HTMLElement>(null);
 
@@ -329,7 +333,7 @@ export function CorpusReaderPage({ pack, search, navigate }: CorpusReaderPagePro
   // Keyboard ↑/↓ navigation
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (drawerOpen || accountModalOpen || commandOpen || createPackModalOpen) return;
+      if (drawerOpen || accountModalOpen || commandOpen || createPackModalOpen || mobileCatalogOpen) return;
       const target = e.target as HTMLElement | null;
       const tag = target?.tagName || '';
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target?.isContentEditable) return;
@@ -343,7 +347,30 @@ export function CorpusReaderPage({ pack, search, navigate }: CorpusReaderPagePro
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [filteredItems, effectiveIdx, drawerOpen, accountModalOpen, commandOpen, createPackModalOpen]);
+  }, [filteredItems, effectiveIdx, drawerOpen, accountModalOpen, commandOpen, createPackModalOpen, mobileCatalogOpen]);
+
+  // Close mobile catalog drawer on Escape & lock background scroll
+  useEffect(() => {
+    if (!mobileCatalogOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMobileCatalogOpen(false);
+    };
+    window.addEventListener('keydown', onEsc);
+    window.requestAnimationFrame(() => {
+      if (mobileCatalogTab === 'items') {
+        const activeEl = mobileListRef.current?.querySelector('.lesson-item.active');
+        if (activeEl instanceof HTMLElement) {
+          activeEl.scrollIntoView({ block: 'center' });
+        }
+      }
+    });
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onEsc);
+    };
+  }, [mobileCatalogOpen, mobileCatalogTab]);
 
   const groups = useMemo(() => {
     const res: Array<{ label: string; items: CorpusItem[] }> = [];
@@ -358,6 +385,15 @@ export function CorpusReaderPage({ pack, search, navigate }: CorpusReaderPagePro
     });
     return res;
   }, [filteredItems, currentGroup]);
+
+  const filteredGroupMeta = useMemo(() => {
+    if (!indexData) return [];
+    const gkw = mobileGroupKeyword.trim().toLowerCase();
+    if (!gkw) return indexData.groupMeta;
+    return indexData.groupMeta.filter(
+      (g) => g.name.toLowerCase().includes(gkw) || g.stage.toLowerCase().includes(gkw)
+    );
+  }, [indexData, mobileGroupKeyword]);
 
   if (loadError) {
     return (
@@ -377,9 +413,280 @@ export function CorpusReaderPage({ pack, search, navigate }: CorpusReaderPagePro
   const currentDocKey = currentItem ? `${pack.slug}/${currentItem.workId}` : '';
   const itemNote = currentDocKey ? notesMap[currentDocKey] : undefined;
   const isClassical = currentItem ? classicalCats.includes(currentItem.catType) : false;
+  const currentGroupLabel =
+    currentGroup === 'ALL'
+      ? allGroupsLabel
+      : currentGroup === 'COASTAL'
+        ? supplementGroupName
+        : indexData.groupMeta.find((g) => g.id === currentGroup)?.name || pack.title;
+
+  const selectItemAndScroll = (uid: string) => {
+    setSelectedUid(uid);
+    setMobileCatalogOpen(false);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
 
   return (
     <div className="yuwen-shell">
+      <div className="mobile-corpus-bar" role="region" aria-label="移动端阅读工具栏">
+        <button
+          type="button"
+          className="mobile-corpus-menu-btn"
+          onClick={() => {
+            setMobileCatalogTab('items');
+            setMobileCatalogOpen(true);
+          }}
+        >
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <line x1="3" y1="6" x2="21" y2="6" />
+            <line x1="3" y1="12" x2="21" y2="12" />
+            <line x1="3" y1="18" x2="21" y2="18" />
+          </svg>
+          <span className="mobile-corpus-label">{currentGroupLabel}</span>
+          <span className="mobile-corpus-pos">
+            {filteredItems.length > 0 && effectiveIdx >= 0
+              ? `${effectiveIdx + 1}/${filteredItems.length}`
+              : '0'}
+          </span>
+        </button>
+
+        <div className="mobile-corpus-actions">
+          <button
+            type="button"
+            className="hub-btn hub-btn-sm"
+            onClick={() => {
+              const el = document.getElementById('corpus-notes-pane');
+              if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }}
+          >
+            解析
+          </button>
+          <button
+            type="button"
+            className="hub-btn hub-btn-sm"
+            onClick={() => setDrawerOpen(true)}
+          >
+            {itemNote ? <span className="sync-dot on" style={{ background: 'var(--primary)' }} /> : null}
+            <span>感悟</span>
+          </button>
+        </div>
+      </div>
+
+      {mobileCatalogOpen && (
+        <div
+          className="mobile-drawer-backdrop"
+          onClick={() => setMobileCatalogOpen(false)}
+          role="presentation"
+        >
+          <aside
+            className="mobile-catalog-drawer"
+            onClick={(e) => e.stopPropagation()}
+            aria-label="目录与篇目切换"
+          >
+            <div className="mobile-drawer-head">
+              <div>
+                <strong>{pack.title}</strong>
+                <span>
+                  收录 {indexData.allItems.length.toLocaleString()} {unitLabel}
+                </span>
+              </div>
+              <button
+                type="button"
+                className="snw-close"
+                aria-label="关闭目录"
+                onClick={() => setMobileCatalogOpen(false)}
+              >
+                ×
+              </button>
+            </div>
+
+            <div className="mobile-drawer-tabs" role="tablist">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={mobileCatalogTab === 'groups'}
+                className={`mobile-drawer-tab${mobileCatalogTab === 'groups' ? ' active' : ''}`}
+                onClick={() => setMobileCatalogTab('groups')}
+              >
+                分组 ({indexData.groupMeta.length})
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={mobileCatalogTab === 'items'}
+                className={`mobile-drawer-tab${mobileCatalogTab === 'items' ? ' active' : ''}`}
+                onClick={() => setMobileCatalogTab('items')}
+              >
+                篇目列表 ({filteredItems.length})
+              </button>
+            </div>
+
+            {mobileCatalogTab === 'groups' ? (
+              <div className="mobile-drawer-pane">
+                {indexData.groupMeta.length > 10 && (
+                  <div className="mobile-drawer-search">
+                    <input
+                      type="search"
+                      className="text-input"
+                      placeholder="快速筛选人物 / 分组…"
+                      value={mobileGroupKeyword}
+                      onChange={(e) => setMobileGroupKeyword(e.target.value)}
+                    />
+                  </div>
+                )}
+                <div className="mobile-drawer-scroll">
+                  <ul className="grade-list">
+                    {!mobileGroupKeyword.trim() && (
+                      <li>
+                        <button
+                          type="button"
+                          className={`grade-btn${currentGroup === 'ALL' ? ' active' : ''}`}
+                          onClick={() => {
+                            setCurrentGroup('ALL');
+                            preloadAll();
+                            setMobileCatalogTab('items');
+                          }}
+                        >
+                          <span>{allGroupsLabel}</span>
+                          <span className="grade-count">{indexData.allItems.length}</span>
+                        </button>
+                      </li>
+                    )}
+                    {filteredGroupMeta.map((g, i) => {
+                      const prevStage = i > 0 ? filteredGroupMeta[i - 1].stage : '';
+                      return (
+                        <div key={g.id}>
+                          {g.stage !== prevStage && <li className="nav-section-title">{g.stage}</li>}
+                          <li>
+                            <button
+                              type="button"
+                              className={`grade-btn${currentGroup === g.id ? ' active' : ''}`}
+                              onClick={() => {
+                                setCurrentGroup(g.id);
+                                setCurrentCat('ALL');
+                                loadChunkWithState(g.id);
+                                setMobileCatalogTab('items');
+                              }}
+                            >
+                              <span>{g.name}</span>
+                              <span className="grade-count">{g.count}</span>
+                            </button>
+                          </li>
+                        </div>
+                      );
+                    })}
+                    {!mobileGroupKeyword.trim() && indexData.supplementItems.length > 0 && (
+                      <>
+                        <li className="nav-section-title">{supplementLabel}</li>
+                        <li>
+                          <button
+                            type="button"
+                            className={`grade-btn${currentGroup === 'COASTAL' ? ' active' : ''}`}
+                            onClick={() => {
+                              setCurrentGroup('COASTAL');
+                              setCurrentCat('ALL');
+                              loadChunkWithState('coastal');
+                              setMobileCatalogTab('items');
+                            }}
+                          >
+                            <span>{supplementGroupName}</span>
+                            <span className="grade-count">{indexData.supplementItems.length}</span>
+                          </button>
+                        </li>
+                      </>
+                    )}
+                    {filteredGroupMeta.length === 0 && (
+                      <li style={{ padding: 20, textAlign: 'center', fontSize: 13, color: 'var(--text-muted)' }}>
+                        没有匹配的分组
+                      </li>
+                    )}
+                  </ul>
+                </div>
+              </div>
+            ) : (
+              <div className="mobile-drawer-pane">
+                <div className="mobile-drawer-search">
+                  <input
+                    type="search"
+                    className="text-input"
+                    placeholder={searchPlaceholder}
+                    value={keyword}
+                    onChange={(e) => {
+                      setKeyword(e.target.value);
+                      if (e.target.value.trim() && (shouldAutoPreload || currentGroup === 'ALL')) {
+                        preloadAll();
+                      }
+                    }}
+                  />
+                  <div className="mobile-drawer-pills">
+                    {categories.map(([val, label]) => (
+                      <button
+                        key={val}
+                        type="button"
+                        className={`pill${currentCat === val ? ' active' : ''}`}
+                        disabled={currentGroup === 'COASTAL'}
+                        onClick={() => setCurrentCat(val)}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                  {keyword.trim() &&
+                    !shouldAutoPreload &&
+                    indexData.groupMeta.some((g) => !isCorpusChunkLoaded(pack.slug, g.id)) && (
+                      <button
+                        type="button"
+                        className="orig-link"
+                        style={{ fontSize: 12, textAlign: 'left', padding: '2px 0' }}
+                        onClick={preloadAll}
+                      >
+                        加载全文以深度检索 →
+                      </button>
+                    )}
+                </div>
+                <div className="mobile-drawer-scroll" ref={mobileListRef}>
+                  {groups.length === 0 ? (
+                    <div style={{ padding: 20, fontSize: 13, color: 'var(--text-muted)', textAlign: 'center' }}>
+                      没有匹配的篇目
+                    </div>
+                  ) : (
+                    groups.map((grp) => (
+                      <div key={grp.label}>
+                        <div className="nav-group-head">
+                          <span>{grp.label}</span>
+                          <span>{grp.items.length}</span>
+                        </div>
+                        {grp.items.map((l) => {
+                          const active = currentItem?.uid === l.uid;
+                          const hasNote = Boolean(notesMap[`${pack.slug}/${l.workId}`]);
+                          return (
+                            <button
+                              key={l.uid}
+                              type="button"
+                              className={`lesson-item${active ? ' active' : ''}`}
+                              onClick={() => selectItemAndScroll(l.uid)}
+                            >
+                              <span className="lesson-item-idx">{l.idxInCat}.</span>
+                              <span className="lesson-item-main">
+                                <span className="lesson-item-title-row">
+                                  <span className="lesson-item-title">{fmtTitle(l.title)}</span>
+                                  {hasNote && <span className="lesson-note-dot" title="已写感悟" />}
+                                </span>
+                                <div className="lesson-item-author">{getAuthor(l)}</div>
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    ))
+                  )}
+                </div>
+              </div>
+            )}
+          </aside>
+        </div>
+      )}
+
       <aside className="yuwen-sidebar" aria-label="语料分组导航">
         <div className="yuwen-sidebar-head">
           <h1>{pack.title}</h1>
@@ -585,7 +892,7 @@ export function CorpusReaderPage({ pack, search, navigate }: CorpusReaderPagePro
                       type="button"
                       className="hub-btn hub-btn-sm"
                       disabled={!prevItem}
-                      onClick={() => prevItem && setSelectedUid(prevItem.uid)}
+                      onClick={() => prevItem && selectItemAndScroll(prevItem.uid)}
                     >
                       {prevItem ? `← ${fmtTitle(prevItem.title)}` : '← 已是第一篇'}
                     </button>
@@ -593,7 +900,7 @@ export function CorpusReaderPage({ pack, search, navigate }: CorpusReaderPagePro
                       type="button"
                       className="hub-btn hub-btn-sm"
                       disabled={!nextItem}
-                      onClick={() => nextItem && setSelectedUid(nextItem.uid)}
+                      onClick={() => nextItem && selectItemAndScroll(nextItem.uid)}
                     >
                       {nextItem ? `${fmtTitle(nextItem.title)} →` : '已是最后一篇 →'}
                     </button>
@@ -602,7 +909,7 @@ export function CorpusReaderPage({ pack, search, navigate }: CorpusReaderPagePro
               )}
             </section>
 
-            <aside className="pane-notes" ref={paneNotesRef} aria-label="译文与注释说明">
+            <aside id="corpus-notes-pane" className="pane-notes" ref={paneNotesRef} aria-label="译文与注释说明">
               <div className="notes-pane-header">
                 <span>
                   {sections.paneTitle || (isClassical ? '译文、译注与背景说明' : '注释与背景说明')}
