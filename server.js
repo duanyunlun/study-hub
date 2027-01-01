@@ -675,7 +675,10 @@ async function handleRequest(req, res) {
   }
 
   if (norm.startsWith('/lib/')) {
-    serveFile(req, res, resolvedRoot.absPath, { cacheControl: 'private, max-age=86400' });
+    const isJson = norm.toLowerCase().endsWith('.json');
+    serveFile(req, res, resolvedRoot.absPath, {
+      cacheControl: isJson ? 'private, no-cache' : 'private, max-age=86400'
+    });
     return;
   }
 
