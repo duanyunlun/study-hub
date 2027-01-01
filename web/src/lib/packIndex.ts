@@ -130,10 +130,19 @@ export function loadCorpusIndex(pack: KnowledgePack): Promise<CorpusIndexSummary
 
       (idxData.curriculum || []).forEach((g) => {
         let total = 0;
+        const typeCounts = new Map<string, number>();
+        const typeSeen = new Map<string, number>();
         g.categories.forEach((cat) => {
+          typeCounts.set(cat.type, (typeCounts.get(cat.type) ?? 0) + 1);
+        });
+        g.categories.forEach((cat) => {
+          const occ = typeSeen.get(cat.type) ?? 0;
+          typeSeen.set(cat.type, occ + 1);
           total += cat.items.length;
           cat.items.forEach((title, idx) => {
-            const uid = `${g.id}_${cat.type}_${idx}`;
+            const uid = typeCounts.get(cat.type) === 1
+              ? `${g.id}_${cat.type}_${idx}`
+              : `${g.id}_${cat.type}_${occ}_${idx}`;
             allItems.push({
               uid,
               workId: lmap[uid] || '',
