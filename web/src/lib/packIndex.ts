@@ -22,7 +22,8 @@ interface RawCorpusIndexData {
   coastal?: Array<{ workId: string; title: string }>;
 }
 
-const CORPUS_CACHE_NAME = 'study-hub-corpus-v1';
+const CORPUS_CACHE_NAME = 'study-hub-corpus-v2';
+let oldCachesPruned = false;
 
 const corpusIndexCache = new Map<string, CorpusIndexSummary>();
 const corpusIndexInflight = new Map<string, Promise<CorpusIndexSummary>>();
@@ -40,9 +41,24 @@ function normalizeDataBase(pack: KnowledgePack): string {
   return raw.startsWith('/') ? raw : '/' + raw;
 }
 
+function packVersionQuery(pack: KnowledgePack): string {
+  const tag = `${pack.updated || ''}|${pack.stats || ''}`.trim();
+  return tag && tag !== '|' ? `?v=${encodeURIComponent(tag)}` : '';
+}
+
 async function openCorpusCache(): Promise<Cache | null> {
   if (typeof caches === 'undefined') return null;
   try {
+    if (!oldCachesPruned) {
+      oldCachesPruned = true;
+      void caches.keys().then((keys) => {
+        keys.forEach((k) => {
+          if (k.startsWith('study-hub-corpus-') && k !== CORPUS_CACHE_NAME) {
+            void caches.delete(k).catch(() => {});
+          }
+        });
+      }).catch(() => {});
+    }
     return await caches.open(CORPUS_CACHE_NAME);
   } catch {
     return null;
@@ -118,10 +134,11 @@ export function loadCorpusIndex(pack: KnowledgePack): Promise<CorpusIndexSummary
   if (existing) return existing;
 
   const base = normalizeDataBase(pack);
+  const vq = packVersionQuery(pack);
   const supplementLabel = pack.corpusConfig?.supplementLabel || '补充史料';
   const supplementGroupName = pack.corpusConfig?.supplementGroupName || '补充篇目';
 
-  const p = fetchJsonCached<RawCorpusIndexData>(`${base}/index.json`)
+  const p = fetchJsonCached<RawCorpusIndexData>(`${base}/index.json${vq}`)
     .then((idxData) => {
       const allItems: CorpusItem[] = [];
       const supplementItems: CorpusItem[] = [];
@@ -214,8 +231,9 @@ export function fetchCorpusChunk(pack: KnowledgePack, chunkId: string): Promise<
   if (existing) return existing;
 
   const base = normalizeDataBase(pack);
+  const vq = packVersionQuery(pack);
   const p = fetchJsonCached<Record<string, CorpusWork>>(
-    `${base}/${encodeURIComponent(chunkId)}.json`
+    `${base}/${encodeURIComponent(chunkId)}.json${vq}`
   )
     .then((obj) => {
       let works = corpusWorksBySlug.get(pack.slug);
@@ -319,7 +337,8 @@ export function loadStaticAnthologyIndex(pack: KnowledgePack): Promise<StaticAnt
   if (existing) return existing;
 
   const base = normalizeDataBase(pack);
-  const p = fetchJsonCached<StaticAnthologyIndex>(`${base}/index.json`)
+  const vq = packVersionQuery(pack);
+  const p = fetchJsonCached<StaticAnthologyIndex>(`${base}/index.json${vq}`)
     .then((data) => {
       const normalized: StaticAnthologyIndex = {
         title: data.title,
@@ -355,7 +374,8 @@ export async function loadStaticAnthologyItemBody(
   }
 
   const base = normalizeDataBase(pack);
-  const url = `${base}/${segs.map((s) => encodeURIComponent(s)).join('/')}`;
+  const vq = packVersionQuery(pack);
+  const url = `${base}/${segs.map((s) => encodeURIComponent(s)).join('/')}${vq}`;
   const text = await fetchTextCached(url);
   anthologyBodyCache.set(cacheKey, text);
   return text;
