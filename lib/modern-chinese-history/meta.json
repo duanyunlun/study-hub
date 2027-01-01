@@ -4,10 +4,10 @@
   "tags": [
     "近代史",
     "党史",
-    "史纲",
-    "时间线"
+    "大事记",
+    "历史决议"
   ],
-  "summary": "以2023年版《中国近现代史纲要》、《中国共产党简史》及党的三个历史决议为主导脉络，自1840年鸦片战争至今共 155 个权威专题，含核心结论、关键概念词条与历史评价。",
+  "summary": "以2023年版《中国近现代史纲要》、《中国共产党简史》、中共中央党史和文献研究院《中国共产党一百年大事记》《中华人民共和国大事记》及党的三个历史决议、二十大报告、二十届三至五中全会文献为主体，共 604 个权威专题与原始文献（约 52 万字）。",
   "type": "app",
   "engine": "corpus",
   "dataBase": "./data",
@@ -17,7 +17,7 @@
     "wrapTitleBookMarks": false,
     "allGroupsLabel": "全部十个历史章节",
     "unitLabel": "专题",
-    "searchPlaceholder": "搜索事件、条约、会议、文献或人物…",
+    "searchPlaceholder": "搜索事件、条约、会议、文献、大事记或人物…",
     "authorFallback": "中国近现代史",
     "categories": [
       [
@@ -46,14 +46,14 @@
     "sections": {
       "paneTitle": "脉络要点、词条与历史评价",
       "translation": "核心脉络与结论",
-      "gloss": "关键概念与史料词条",
-      "glossModern": "关键概念与史料词条",
-      "background": "历史地位与经验启示",
+      "gloss": "关键概念与伴读卡片",
+      "glossModern": "关键概念与伴读卡片",
+      "background": "史料来源与历史评价",
       "empty": "暂无附加说明。"
     }
   },
-  "stats": "155 专题",
-  "updated": "2026-12-30",
+  "stats": "604 专题 · 约 52 万字",
+  "updated": "2027-01-01",
   "pinned": true,
   "order": 3
 }
