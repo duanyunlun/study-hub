@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ArticleBody, FormattedNoteText, LinkifiedText } from '../components/ArticleBody';
 import { BacklinksPanel } from '../components/BacklinksPanel';
 import { useKnowledge } from '../context/KnowledgeContext';
 import {
@@ -26,7 +27,8 @@ function catTagClass(catType: string): string {
     catType === '识字与蒙学韵文' ||
     catType === '唐诗' ||
     catType === '重大事件与社会变迁' ||
-    catType === '哲学与方法论'
+    catType === '哲学与方法论' ||
+    catType === '综述要点'
   ) {
     return 'badge-read';
   }
@@ -34,7 +36,8 @@ function catTagClass(catType: string): string {
     catType === '古诗词曲与古典戏曲' ||
     catType === '宋词' ||
     catType === '关键会议与政治路线' ||
-    catType === '科学社会主义与党建'
+    catType === '科学社会主义与党建' ||
+    catType === '详细讲述'
   ) {
     return 'badge-star';
   }
@@ -42,7 +45,8 @@ function catTagClass(catType: string): string {
     catType === '文言文' ||
     catType === '古赋与歌行' ||
     catType === '重要文献与理论纲领' ||
-    catType === '政治经济学'
+    catType === '政治经济学' ||
+    catType === '文献与大事记'
   ) {
     return 'badge-app';
   }
@@ -55,21 +59,6 @@ function catTagClass(catType: string): string {
     return 'badge-cat';
   }
   return 'badge-cat';
-}
-
-function shouldCenterPoetry(item: CorpusItem, text: string, centerCats: string[]): boolean {
-  if (!centerCats.includes(item.catType)) return false;
-  if (!text || text.length > 260) return false;
-  if (
-    item.title.includes('（并序）') ||
-    item.title.includes('戏') ||
-    item.title.includes('窦娥冤') ||
-    item.title.includes('游园')
-  ) {
-    return false;
-  }
-  const lines = text.split('\n').map((s) => s.trim()).filter(Boolean);
-  return lines.reduce((m, s) => Math.max(m, s.length), 0) <= 34;
 }
 
 export function CorpusReaderPage({ pack, search, navigate }: CorpusReaderPageProps) {
@@ -869,37 +858,29 @@ export function CorpusReaderPage({ pack, search, navigate }: CorpusReaderPagePro
                     <div className="article-loading-state">正在加载篇目正文…</div>
                   ) : !work.t ? (
                     <div className="article-loading-state">该篇正文暂缺</div>
-                  ) : shouldCenterPoetry(currentItem, work.t, centerPoetryCats) ? (
-                    <div className="article-body is-poetry">{work.t}</div>
-                  ) : centerPoetryCats.includes(currentItem.catType) ? (
-                    <div className="article-body is-poetry-long">{work.t}</div>
-                  ) : work.t.split(/\n+/).filter((p) => p.trim()).length >= 2 ? (
-                    <div className="article-body is-prose">
-                      {work.t
-                        .split(/\n+/)
-                        .map((p) => p.trim())
-                        .filter(Boolean)
-                        .map((p, i) => (
-                          <p key={i}>{p}</p>
-                        ))}
-                    </div>
                   ) : (
-                    <div className="article-body">{work.t}</div>
+                    <ArticleBody
+                      item={currentItem}
+                      text={work.t}
+                      centerPoetryCats={centerPoetryCats}
+                    />
                   )}
 
                   <nav className="article-pager" aria-label="篇目切换">
                     <button
                       type="button"
-                      className="hub-btn hub-btn-sm"
+                      className="hub-btn hub-btn-sm article-pager-btn"
                       disabled={!prevItem}
+                      title={prevItem ? fmtTitle(prevItem.title) : undefined}
                       onClick={() => prevItem && selectItemAndScroll(prevItem.uid)}
                     >
                       {prevItem ? `← ${fmtTitle(prevItem.title)}` : '← 已是第一篇'}
                     </button>
                     <button
                       type="button"
-                      className="hub-btn hub-btn-sm"
+                      className="hub-btn hub-btn-sm article-pager-btn"
                       disabled={!nextItem}
+                      title={nextItem ? fmtTitle(nextItem.title) : undefined}
                       onClick={() => nextItem && selectItemAndScroll(nextItem.uid)}
                     >
                       {nextItem ? `${fmtTitle(nextItem.title)} →` : '已是最后一篇 →'}
@@ -946,7 +927,7 @@ export function CorpusReaderPage({ pack, search, navigate }: CorpusReaderPagePro
                   {work.tr && (
                     <section className="note-card note-translation">
                       <h3 className="note-card-title">{sections.translation || '白话译文'}</h3>
-                      <div className="note-translation-text">{work.tr}</div>
+                      <FormattedNoteText text={work.tr} className="note-translation-text" />
                     </section>
                   )}
 
@@ -956,12 +937,22 @@ export function CorpusReaderPage({ pack, search, navigate }: CorpusReaderPagePro
                         {isClassical ? sections.gloss || '重点译注' : sections.glossModern || '词句注释'}
                       </h3>
                       <dl>
-                        {work.g.map((pair, idx) => (
-                          <div key={idx} className="gloss-row">
-                            <dt className="gloss-term">{pair[0]}</dt>
-                            <dd className="gloss-expl">{pair[1]}</dd>
-                          </div>
-                        ))}
+                        {work.g.map((pair, idx) => {
+                          const term = String(pair[0] || '').trim();
+                          const expl = String(pair[1] || '').trim();
+                          const isLongTerm = term.length > 8;
+                          return (
+                            <div
+                              key={idx}
+                              className={`gloss-row${isLongTerm ? ' is-stacked' : ''}`}
+                            >
+                              <dt className="gloss-term">{term}</dt>
+                              <dd className="gloss-expl">
+                                <LinkifiedText text={expl} />
+                              </dd>
+                            </div>
+                          );
+                        })}
                       </dl>
                     </section>
                   )}
@@ -969,7 +960,7 @@ export function CorpusReaderPage({ pack, search, navigate }: CorpusReaderPagePro
                   {work.bg && (
                     <section className="note-card note-background">
                       <h3 className="note-card-title">{sections.background || '作者与背景说明'}</h3>
-                      <div className="note-bg-text">{work.bg}</div>
+                      <FormattedNoteText text={work.bg} className="note-bg-text" />
                     </section>
                   )}
 

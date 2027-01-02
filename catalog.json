@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2027-01-01 20:38",
+  "generatedAt": "2027-01-02 02:59",
   "count": 5,
   "items": [
     {
@@ -16,7 +16,7 @@
       "type": "app",
       "engine": "corpus",
       "url": "/kb/gd-yuwen",
-      "updated": "2026-12-27",
+      "updated": "2027-01-02",
       "pinned": true,
       "order": 1,
       "stats": "1,663 篇/首",
@@ -84,7 +84,7 @@
       "type": "app",
       "engine": "corpus",
       "url": "/kb/tang-song-shici",
-      "updated": "2026-12-30",
+      "updated": "2027-01-02",
       "pinned": true,
       "order": 2,
       "stats": "7,667 首/篇",
@@ -154,7 +154,7 @@
       "type": "app",
       "engine": "corpus",
       "url": "/kb/modern-chinese-history",
-      "updated": "2027-01-01",
+      "updated": "2027-01-02",
       "pinned": true,
       "order": 3,
       "stats": "604 专题 · 约 52.6 万字",
@@ -201,7 +201,7 @@
       "slug": "proletarian-library",
       "title": "无产阶级文库",
       "category": "历史与政治",
-      "summary": "按人物编目收录马克思、恩格斯、列宁、斯大林、普列汉诺夫、卢森堡、葛兰西、李大钊、毛泽东（选集一至五卷官方版）、周恩来、刘少奇等 12 位经典作家共 469 篇文献与导读注释。",
+      "summary": "按人物编目收录马克思、恩格斯、列宁、斯大林、普列汉诺夫、卢森堡、葛兰西、李大钊、毛泽东（选集一至五卷官方版）、周恩来、刘少奇等 12 位经典作家共 468 篇文献与导读注释。",
       "tags": [
         "马克思主义",
         "经典原著",
@@ -212,10 +212,10 @@
       "type": "app",
       "engine": "corpus",
       "url": "/kb/proletarian-library",
-      "updated": "2026-12-30",
+      "updated": "2027-01-02",
       "pinned": true,
       "order": 4,
-      "stats": "469 篇",
+      "stats": "468 篇",
       "dataBase": "/lib/proletarian-library/data",
       "corpus": {
         "format": "curriculum-sharded",

@@ -108,13 +108,15 @@ export function parseMarkdown(md: string, options?: MarkdownRenderOptions): Rend
       continue;
     }
 
-    // Headings
-    const hm = line.match(/^(#{1,3})\s+(.+?)\s*$/);
+    // Headings (h1-h4)
+    const hm = line.match(/^(#{1,4})\s+(.+?)\s*$/);
     if (hm) {
       const level = hm[1].length;
       const text = hm[2];
       const id = `h-${toc.length}`;
-      toc.push({ level, id, text });
+      if (level <= 3) {
+        toc.push({ level, id, text });
+      }
       out.push(`<h${level} id="${id}">${renderInline(text, options)}</h${level}>`);
       i++;
       continue;
@@ -136,11 +138,11 @@ export function parseMarkdown(md: string, options?: MarkdownRenderOptions): Rend
         i++;
       }
       out.push(
-        '<table><thead><tr>' +
+        '<div class="md-table-wrap"><table><thead><tr>' +
           headers.map((h) => `<th>${renderInline(h, options)}</th>`).join('') +
           '</tr></thead><tbody>' +
           rows.map((r) => `<tr>${r.map((c) => `<td>${renderInline(c, options)}</td>`).join('')}</tr>`).join('') +
-          '</tbody></table>'
+          '</tbody></table></div>'
       );
       continue;
     }
